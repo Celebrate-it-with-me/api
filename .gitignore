@@ -22,3 +22,4 @@ yarn-error.log
 .env.*
 !.env.example
 !.env.testing.example
+!.env.staging.example
