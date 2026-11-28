@@ -104,4 +104,24 @@ class EventComment extends Model
     {
         return is_null($favorite) ? $query : $query->where('is_favorite', $favorite);
     }
+
+    /**
+     * Case-insensitive match on the message or on the author's name (guest or user).
+     */
+    public function scopeSearch($query, ?string $term)
+    {
+        $term = trim((string) $term);
+        if ($term === '') {
+            return $query;
+        }
+
+        $like = '%' . addcslashes($term, '\\%_') . '%';
+
+        return $query->where(function ($q) use ($like) {
+            $q->where('comment', 'ilike', $like)
+                ->orWhereHasMorph('authorable', [Guest::class, User::class], function ($a) use ($like) {
+                    $a->where('name', 'ilike', $like);
+                });
+        });
+    }
 }
