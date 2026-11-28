@@ -166,3 +166,16 @@ it('searches ignoring accents and case in both directions', function () {
         ->and($get('NIÑO'))->toBe([$nino->id])
         ->and($get('ñandu'))->toHaveCount(count($get('Ñandú')));
 });
+
+it('exposes the creation time as ISO in the list and in the toggle response', function () {
+    [, $m, $c, $url] = listFixture();
+    $iso = fn ($comment) => $comment->fresh()->created_at->toISOString();
+
+    $row = collect($this->actingAs($m['owner'])->getJson($url)->assertOk()->json('data'))->firstWhere('id', $c['fav']->id);
+    expect($row['createdAtIso'])->toBe($iso($c['fav']))
+        ->and(Carbon::parse($row['createdAtIso'])->equalTo($c['fav']->fresh()->created_at))->toBeTrue()
+        ->and($row['createdAt'])->toBe($c['fav']->fresh()->created_at->diffForHumans());
+
+    $toggled = $this->actingAs($m['owner'])->patchJson(str_replace('/paginated', "/{$c['fav']->id}/pin", $url))->assertOk();
+    expect($toggled->json('data.createdAtIso'))->toBe($iso($c['fav']));
+});

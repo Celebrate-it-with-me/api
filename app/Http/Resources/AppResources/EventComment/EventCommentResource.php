@@ -23,6 +23,7 @@ class EventCommentResource extends JsonResource
             'isFavorite' => (bool) $this->is_favorite,
 
             'createdAt' => $this->created_at->diffForHumans(),
+            'createdAtIso' => optional($this->created_at)->toISOString(),
             'updatedAt' => optional($this->updated_at)->toISOString(),
 
             'author' => $author ? [
