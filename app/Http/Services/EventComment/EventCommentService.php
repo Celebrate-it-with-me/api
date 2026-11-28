@@ -57,6 +57,7 @@ class EventCommentService
             })
             ->search($filters['search'] ?? null)
             ->with(['authorable'])
+            ->orderByDesc('is_pinned')
             ->orderBy('created_at', ($filters['sort'] ?? 'newest') === 'oldest' ? 'asc' : 'desc')
             ->orderBy('id', ($filters['sort'] ?? 'newest') === 'oldest' ? 'asc' : 'desc')
             ->paginate($perPage);
