@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 
 class EventComment extends Model
 {
@@ -103,5 +104,33 @@ class EventComment extends Model
     public function scopeFavorite($query, ?bool $favorite = null)
     {
         return is_null($favorite) ? $query : $query->where('is_favorite', $favorite);
+    }
+
+    /**
+     * Case- and accent-insensitive match on the message or on the author's name (guest or user).
+     * On PostgreSQL both sides are folded with translate() (no extension needed); other drivers fall back to plain LIKE.
+     */
+    public function scopeSearch($query, ?string $term)
+    {
+        $term = trim((string) $term);
+        if ($term === '') {
+            return $query;
+        }
+
+        $accented = 'áéíóúüñàèìòùâêîôûäëïöÁÉÍÓÚÜÑÀÈÌÒÙÂÊÎÔÛÄËÏÖ';
+        $plain = 'aeiouunaeiouaeiouaeioaeiouunaeiouaeiouaeio';
+        $fold = fn (string $column) => $query->getConnection()->getDriverName() === 'pgsql'
+            ? "lower(translate({$column}, '{$accented}', '{$plain}'))"
+            : "lower({$column})";
+
+        $folded = mb_strtolower(Str::ascii($term));
+        $like = '%' . addcslashes($folded, '\\%_') . '%';
+
+        return $query->where(function ($q) use ($like, $fold) {
+            $q->whereRaw($fold($q->qualifyColumn('comment')) . ' like ?', [$like])
+                ->orWhereHasMorph('authorable', [Guest::class, User::class], function ($a) use ($like, $fold) {
+                    $a->whereRaw($fold($a->qualifyColumn('name')) . ' like ?', [$like]);
+                });
+        });
     }
 }

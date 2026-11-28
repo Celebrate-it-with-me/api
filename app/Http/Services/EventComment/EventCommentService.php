@@ -50,15 +50,45 @@ class EventCommentService
                 $query->withStatus(data_get($filters, 'status'));
             })
             ->when(isset($filters['pinned']), function ($query) use ($filters) {
-                $query->pinned(data_get($filters, 'pinned'));
+                $query->pinned(filter_var($filters['pinned'], FILTER_VALIDATE_BOOLEAN));
             })
             ->when(isset($filters['favorite']), function ($query) use ($filters) {
-                $query->favorite(data_get($filters, 'favorite'));
+                $query->favorite(filter_var($filters['favorite'], FILTER_VALIDATE_BOOLEAN));
             })
+            ->search($filters['search'] ?? null)
             ->with(['authorable'])
-            ->orderByDesc('is_pinned')
-            ->orderByDesc('created_at')
+            ->orderBy('created_at', ($filters['sort'] ?? 'newest') === 'oldest' ? 'asc' : 'desc')
+            ->orderBy('id', ($filters['sort'] ?? 'newest') === 'oldest' ? 'asc' : 'desc')
             ->paginate($perPage);
+    }
+
+    /**
+     * Totals for the organizer chips: every comment the organizer sees, ignoring list filters.
+     *
+     * @return array{total:int, visible:int, hidden:int, pendingReview:int, pinned:int, favorites:int}
+     */
+    public function countsForEvent(Events $event): array
+    {
+        $row = EventComment::query()
+            ->forEvent($event)
+            ->notModerated()
+            ->selectRaw('COUNT(*) as total')
+            ->selectRaw('COUNT(*) FILTER (WHERE status = ?) as visible', [EventCommentStatus::VISIBLE->value])
+            ->selectRaw('COUNT(*) FILTER (WHERE status = ?) as hidden', [EventCommentStatus::HIDDEN->value])
+            ->selectRaw('COUNT(*) FILTER (WHERE status = ?) as pending_review', [EventCommentStatus::PENDING_REVIEW->value])
+            ->selectRaw('COUNT(*) FILTER (WHERE is_pinned) as pinned')
+            ->selectRaw('COUNT(*) FILTER (WHERE is_favorite) as favorites')
+            ->toBase()
+            ->first();
+
+        return [
+            'total' => (int) $row->total,
+            'visible' => (int) $row->visible,
+            'hidden' => (int) $row->hidden,
+            'pendingReview' => (int) $row->pending_review,
+            'pinned' => (int) $row->pinned,
+            'favorites' => (int) $row->favorites,
+        ];
     }
 
     /**

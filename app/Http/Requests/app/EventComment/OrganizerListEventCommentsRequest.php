@@ -28,6 +28,10 @@ class OrganizerListEventCommentsRequest extends FormRequest
             'status' => ['nullable', new Enum(EventCommentStatus::class)],
             'pinned' => ['nullable', 'boolean'],
             'favorite' => ['nullable', 'boolean'],
+            'search' => ['nullable', 'string', 'max:100'],
+            'sort' => ['nullable', 'in:newest,oldest'],
+            'perPage' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'page' => ['nullable', 'integer', 'min:1'],
         ];
     }
 }

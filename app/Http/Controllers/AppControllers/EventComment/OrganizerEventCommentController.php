@@ -54,11 +54,13 @@ class OrganizerEventCommentController extends Controller
     public function indexPaginated(OrganizerListEventCommentsRequest $request, Events $event): JsonResponse
     {
         $filters = $request->validated();
-        $perPage = $request->input('perPage', 10);
+        $perPage = (int) ($filters['perPage'] ?? 10);
 
         $comments = $this->eventCommentService->listForEventPaginated($event, $filters, $perPage);
 
-        return EventCommentResource::collection($comments)->toResponse($request);
+        return EventCommentResource::collection($comments)
+            ->additional(['meta' => ['counts' => $this->eventCommentService->countsForEvent($event)]])
+            ->toResponse($request);
     }
 
     /**
