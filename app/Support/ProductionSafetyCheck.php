@@ -34,7 +34,7 @@ class ProductionSafetyCheck
             $secret = (string) config('services.stripe.secret');
             if ($secret === '') {
                 $problems[] = 'STRIPE_SECRET must be set.';
-            } elseif (! preg_match('/^(sk|rk)_live_/', $secret)) {
+            } elseif (! self::isStaging() && ! preg_match('/^(sk|rk)_live_/', $secret)) {
                 $problems[] = 'STRIPE_SECRET must be a live key (sk_live_ or rk_live_), not a test key.';
             }
             if (blank(config('services.stripe.webhook_secret'))) {
@@ -65,7 +65,10 @@ class ProductionSafetyCheck
         // Strict (P-3): the service runs as `fake` for ANYTHING but `meta`, so anything else must be reported here.
         $driver = WhatsAppService::normalizeDriver(config('services.whatsapp.driver'));
         if ($driver === 'fake') {
-            $problems[] = 'WHATSAPP_DRIVER must not be "fake".';
+            // On staging the fake driver is expected (see notices()); everywhere else it is a problem.
+            if (! self::isStaging()) {
+                $problems[] = 'WHATSAPP_DRIVER must not be "fake".';
+            }
         } elseif ($driver !== 'meta') {
             $problems[] = 'WHATSAPP_DRIVER must be "meta" (any other value runs as the fake driver).';
         } else {
@@ -77,6 +80,35 @@ class ProductionSafetyCheck
         }
 
         return $problems;
+    }
+
+    /**
+     * Informational lines that APP_ENV=staging expects and that never fail `app:doctor --strict`: a test Stripe key and the
+     * fake WhatsApp driver are the point of a staging server, but they would be blocking problems in production.
+     *
+     * @return list<string>
+     */
+    public static function notices(): array
+    {
+        if (! self::isStaging()) {
+            return [];
+        }
+
+        $notices = [];
+        $secret = (string) config('services.stripe.secret');
+        if (config('services.payments.gateway') === 'stripe' && $secret !== '' && ! preg_match('/^(sk|rk)_live_/', $secret)) {
+            $notices[] = 'STRIPE_SECRET is not a live key (sk_live_ or rk_live_): fine on staging, a blocking problem in production.';
+        }
+        if (WhatsAppService::normalizeDriver(config('services.whatsapp.driver')) === 'fake') {
+            $notices[] = 'WHATSAPP_DRIVER is "fake": fine on staging, a blocking problem in production.';
+        }
+
+        return $notices;
+    }
+
+    private static function isStaging(): bool
+    {
+        return app()->environment('staging');
     }
 
     /**

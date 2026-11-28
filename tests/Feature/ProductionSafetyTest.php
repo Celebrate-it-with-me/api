@@ -267,3 +267,50 @@ it('app:doctor still fails in production on a blocking problem, whatever the war
 
     $this->artisan('app:doctor')->expectsOutputToContain('APP_DEBUG must be false.')->assertFailed();
 });
+
+// ---- Staging profile (C-4): test Stripe key and fake WhatsApp are notices there, problems everywhere else ----
+
+function stagingBase(array $over = []): void
+{
+    config($over + [
+        'app.debug' => false, 'admin.require_two_factor_superadmin' => true, 'services.payments.gateway' => 'stripe',
+        'services.stripe.secret' => 'sk_test_x', 'services.stripe.webhook_secret' => 'whsec_x', 'session.secure' => true,
+        'sanctum.stateful' => ['app.staging.quinvite.com'], 'services.whatsapp.driver' => 'fake',
+        'filesystems.disks.template-packages.url' => 'https://packages.example.net',
+    ]);
+}
+
+it('turns the test Stripe key and the fake WhatsApp driver into notices on staging only', function () {
+    $this->app['env'] = 'staging';
+    stagingBase();
+
+    expect(ProductionSafetyCheck::problems())->toBe([])
+        ->and(ProductionSafetyCheck::notices())->toHaveCount(2);
+
+    foreach (['production', 'testing', 'local'] as $env) {
+        $this->app['env'] = $env;
+        expect(ProductionSafetyCheck::problems())->toContain('WHATSAPP_DRIVER must not be "fake".')
+            ->and(ProductionSafetyCheck::notices())->toBe([]);
+    }
+    $this->app['env'] = 'production';
+    expect(ProductionSafetyCheck::problems())->toContain('STRIPE_SECRET must be a live key (sk_live_ or rk_live_), not a test key.');
+});
+
+it('keeps the other checks as problems on staging', function () {
+    $this->app['env'] = 'staging';
+    stagingBase(['services.stripe.secret' => '', 'services.whatsapp.driver' => 'twilio', 'app.debug' => true]);
+
+    expect(ProductionSafetyCheck::problems())->toContain('STRIPE_SECRET must be set.', 'APP_DEBUG must be false.', 'WHATSAPP_DRIVER must be "meta" (any other value runs as the fake driver).')
+        ->and(ProductionSafetyCheck::notices())->toBe([]);
+});
+
+it('keeps app:doctor --strict clean on staging with a test key and the fake driver, and prints the notices', function () {
+    $this->app['env'] = 'staging';
+    stagingBase();
+    deployedConfig();
+
+    $this->artisan('app:doctor --strict')
+        ->expectsOutputToContain('NOTICE')
+        ->expectsOutputToContain('No problems found.')
+        ->assertSuccessful();
+});
