@@ -147,3 +147,22 @@ it('lets owner, editor and viewer read the list and hides it from a stranger', f
     }
     $this->actingAs($m['stranger'])->getJson($url)->assertNotFound();
 });
+
+it('searches ignoring accents and case in both directions', function () {
+    [$event, $m, , $url] = listFixture();
+    $guest = Guest::factory()->create(['event_id' => $event->id, 'name' => 'Familia Pérez']);
+    $mk = fn ($text, $author) => EventComment::create([
+        'event_id' => $event->id, 'authorable_type' => $author->getMorphClass(), 'authorable_id' => $author->id,
+        'comment' => $text, 'status' => 'visible',
+    ]);
+    $perez = $mk('Saludos', $guest);
+    $nino = $mk('Qué lindo niño', $m['owner']);
+    $upper = $mk('perez llegará tarde', $m['owner']);
+    $get = fn ($q) => listIds($this->actingAs($m['owner'])->getJson($url . '?' . http_build_query(['search' => $q]))->assertOk());
+
+    expect($get('perez'))->toContain($perez->id, $upper->id)
+        ->and($get('PÉREZ'))->toContain($perez->id, $upper->id)
+        ->and($get('nino'))->toBe([$nino->id])
+        ->and($get('NIÑO'))->toBe([$nino->id])
+        ->and($get('ñandu'))->toHaveCount(count($get('Ñandú')));
+});
