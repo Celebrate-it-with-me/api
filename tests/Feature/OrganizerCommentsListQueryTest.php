@@ -62,14 +62,39 @@ function listIds($response): array
     return collect($response->json('data'))->pluck('id')->all();
 }
 
-it('orders newest first by default, without pinned first, and oldest on request', function () {
-    [, $m, $c, $url] = listFixture();
+it('lists pinned first, then newest by default and oldest on request', function () {
+    [$event, $m, $c, $url] = listFixture();
+    $guest = Guest::factory()->create(['event_id' => $event->id]);
+    $newPinned = EventComment::create([
+        'event_id' => $event->id, 'authorable_type' => $guest->getMorphClass(), 'authorable_id' => $guest->id,
+        'comment' => 'Fijado reciente', 'status' => 'visible', 'is_pinned' => true, 'is_favorite' => false,
+    ]);
+    $newPinned->forceFill(['created_at' => Carbon::now()->subDay()])->save();
 
     $ids = listIds($this->actingAs($m['owner'])->getJson($url)->assertOk());
-    expect($ids)->toBe([$c['pending']->id, $c['hidden']->id, $c['fav']->id, $c['old_pinned']->id]);
+    expect($ids)->toBe([
+        $newPinned->id, $c['old_pinned']->id, $c['pending']->id, $c['hidden']->id, $c['fav']->id,
+    ]);
 
     $ids = listIds($this->actingAs($m['owner'])->getJson("$url?sort=oldest")->assertOk());
-    expect($ids)->toBe([$c['old_pinned']->id, $c['fav']->id, $c['hidden']->id, $c['pending']->id]);
+    expect($ids)->toBe([
+        $c['old_pinned']->id, $newPinned->id, $c['fav']->id, $c['hidden']->id, $c['pending']->id,
+    ]);
+});
+
+it('keeps pinned-first order stable across pages without gaps or duplicates', function () {
+    [, $m, , $url] = listFixture();
+
+    foreach (['newest', 'oldest'] as $sort) {
+        $full = listIds($this->actingAs($m['owner'])->getJson("$url?sort=$sort&perPage=50")->assertOk());
+        $paged = [];
+        foreach ([1, 2, 3] as $page) {
+            $paged = array_merge($paged, listIds(
+                $this->actingAs($m['owner'])->getJson("$url?sort=$sort&perPage=2&page=$page")->assertOk()
+            ));
+        }
+        expect($paged)->toBe($full)->and(array_unique($paged))->toHaveCount(count($paged));
+    }
 });
 
 it('filters by status, pinned and favorite', function () {
@@ -78,7 +103,7 @@ it('filters by status, pinned and favorite', function () {
 
     expect($get('status=hidden'))->toBe([$c['hidden']->id])
         ->and($get('status=pending_review'))->toBe([$c['pending']->id])
-        ->and($get('status=visible'))->toBe([$c['fav']->id, $c['old_pinned']->id])
+        ->and($get('status=visible'))->toBe([$c['old_pinned']->id, $c['fav']->id])
         ->and($get('pinned=1'))->toBe([$c['old_pinned']->id])
         ->and($get('pinned=0'))->toHaveCount(3)
         ->and($get('favorite=1'))->toBe([$c['fav']->id])
@@ -91,7 +116,7 @@ it('searches message and guest or user author names, ignoring case', function ()
     $get = fn ($q) => listIds($this->actingAs($m['owner'])->getJson($url . '?' . http_build_query(['search' => $q]))->assertOk());
 
     expect($get('ABRAZO'))->toBe([$c['fav']->id])
-        ->and($get('abuela'))->toBe([$c['pending']->id, $c['fav']->id, $c['old_pinned']->id])
+        ->and($get('abuela'))->toBe([$c['old_pinned']->id, $c['pending']->id, $c['fav']->id])
         ->and($get('marisol'))->toBe([$c['hidden']->id])
         ->and($get('  100%  '))->toBe([$c['old_pinned']->id])
         ->and($get('%'))->toBe([$c['old_pinned']->id])
