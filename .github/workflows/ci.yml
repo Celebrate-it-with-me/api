@@ -95,9 +95,12 @@ jobs:
             -c "ALTER SYSTEM SET full_page_writes = off" \
             -c "SELECT pg_reload_conf()"
       # Parallel: Laravel creates testing_test_1, testing_test_2 next to `testing`; POSTGRES_USER=root is a superuser, so it may.
-      # Shards are time-balanced by tests/.pest/shards.json (refresh it with `pest --parallel --update-shards`).
-      - name: Tests (Pest, 2 processes)
-        run: php vendor/bin/pest --parallel --processes=2 --shard=${{ matrix.shard }}/3
+      # Shards are time-balanced by tests/.pest/shards.json; refresh it when many tests change, with
+      # `taskset -c 0,1 php vendor/bin/pest --parallel --update-shards` (new files are still spread, just not balanced).
+      # No --processes here: Pest 4 passes it on to its own `--list-tests` call under --shard and crashes. Paratest then
+      # uses one process per runner core.
+      - name: Tests (Pest, one process per core)
+        run: php vendor/bin/pest --parallel --shard=${{ matrix.shard }}/3
 
   audit:
     name: Composer audit
