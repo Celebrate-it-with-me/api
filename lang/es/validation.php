@@ -170,6 +170,7 @@ return [
         'guest.menuItemIds.*' => 'plato del invitado',
         'guest.menuSelected' => 'menú del invitado',
         'include_pending' => 'incluir pendientes',
+        'include_not_attending' => 'incluir a quienes no asisten',
         'q' => 'búsqueda',
         'checklist' => 'lista de comprobación',
         'ack_third_party_marks' => 'confirmación de marcas de terceros',
