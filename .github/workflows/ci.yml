@@ -73,4 +73,4 @@ jobs:
         with:
           php-version: '8.4'
           tools: composer:v2
-      - run: composer audit
+      - run: composer audit --locked
