@@ -20,18 +20,20 @@ class CateringExportController extends Controller
 {
     public function __construct(private readonly CateringReport $report) {}
 
-    /** Query: `format` xlsx (default) | pdf, `locale` es | en (default: the event's), `include_pending` 0 | 1 (default 0). */
+    /** Query: `format` xlsx (default) | pdf, `locale` es | en (default: the event's), `include_pending` 0 | 1 (default 0),
+     * `include_not_attending` 0 | 1 (default 0: people who are away but still seated show up, marked, in their table). */
     public function __invoke(Request $request, Events $event): Response
     {
         $data = $request->validate([
             'format' => ['nullable', 'string', 'in:xlsx,pdf'],
             'locale' => ['nullable', 'string', 'in:es,en'],
             'include_pending' => ['nullable', 'boolean'],
+            'include_not_attending' => ['nullable', 'boolean'],
         ]);
 
         $locale = $data['locale'] ?? ($event->locale === 'en' ? 'en' : 'es');
         $format = $data['format'] ?? 'xlsx';
-        $report = $this->report->build($event, (bool) ($data['include_pending'] ?? false), $locale);
+        $report = $this->report->build($event, (bool) ($data['include_pending'] ?? false), $locale, (bool) ($data['include_not_attending'] ?? false));
         $name = 'catering-' . (Str::slug($event->custom_url_slug ?: (string) $event->event_name) ?: 'event-' . $event->id) . '-' . now()->format('Y-m-d') . ".$format";
 
         if ($format === 'pdf') {

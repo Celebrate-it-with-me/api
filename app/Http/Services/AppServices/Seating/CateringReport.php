@@ -6,6 +6,7 @@ use App\Http\Services\AppServices\EventModules;
 use App\Models\Events;
 use App\Models\Guest;
 use App\Models\MenuItem;
+use App\Models\Seating\TableAssignment;
 use Illuminate\Support\Collection;
 
 /**
@@ -20,18 +21,25 @@ class CateringReport
     /** Courses in the order they are served; any other menu type goes after them. */
     private const TYPE_ORDER = ['starter', 'main', 'dessert'];
 
-    public function __construct(private readonly EventModules $modules) {}
+    public function __construct(private readonly EventModules $modules, private readonly SeatingBoard $board) {}
 
     /** @return array<string, mixed> */
-    public function build(Events $event, bool $includePending, string $locale): array
+    public function build(Events $event, bool $includePending, string $locale, bool $includeNotAttending = false): array
     {
         $menus = $this->modules->isActive($event, 'menus');
         $seating = $this->modules->isActive($event, 'seating');
 
-        $guests = $this->guests($event, $includePending, $menus, $seating);
+        // Seating 1.5: the same board the screen reads gives the party of each person and the warnings of each table.
+        $state = $seating ? SeatingState::load($event) : null;
+        $board = $state ? $this->board->fromState($state) : null;
+
+        $guests = $this->guests($event, $includePending, $menus, $seating, $includeNotAttending);
         $types = $menus ? $this->types($event, $guests) : [];
 
-        $people = $guests->map(fn (Guest $guest) => $this->person($guest, $types, $menus, $seating))->values();
+        $people = $guests->map(fn (Guest $guest) => $this->person($guest, $types, $menus, $seating, $state))->values();
+        // Away people sitting at a table are listed (marked) but never counted as people to feed.
+        $fed = $people->where('away', false)->values();
+        $warnings = $seating ? $this->warnings($board, $state) : [];
 
         return [
             'event' => (string) $event->event_name,
@@ -40,16 +48,18 @@ class CateringReport
             'menus' => $menus,
             'seating' => $seating,
             'include_pending' => $includePending,
+            'include_not_attending' => $includeNotAttending,
             'types' => $types,
-            'total_people' => $people->count(),
-            'summary' => $menus ? $this->dishCounts($people, $types) : [],
-            'tables' => $seating ? $this->tables($people, $types, $menus) : [],
+            'total_people' => $fed->count(),
+            'summary' => $menus ? $this->dishCounts($fed, $types) : [],
+            'tables' => $seating ? $this->tables($people, $types, $menus, $warnings) : [],
             'no_table' => $seating ? $people->whereNull('table')->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values()->all() : [],
+            'warnings' => collect($warnings)->flatten(1)->values()->all(),
         ];
     }
 
     /** @return Collection<int, Guest> */
-    private function guests(Events $event, bool $includePending, bool $menus, bool $seating): Collection
+    private function guests(Events $event, bool $includePending, bool $menus, bool $seating, bool $includeNotAttending = false): Collection
     {
         $with = ['parent:id,name'];
         if ($menus) {
@@ -61,7 +71,13 @@ class CateringReport
 
         return Guest::query()->with($with)
             ->where('event_id', $event->id)
-            ->whereIn('rsvp_status', $includePending ? ['attending', 'pending'] : ['attending'])
+            ->where(function ($q) use ($includePending, $seating, $includeNotAttending) {
+                $q->whereIn('rsvp_status', $includePending ? ['attending', 'pending'] : ['attending']);
+                if ($seating && $includeNotAttending) {
+                    $q->orWhere(fn ($away) => $away->where('rsvp_status', SeatingState::AWAY)
+                        ->whereIn('id', TableAssignment::query()->select('guest_id')));
+                }
+            })
             ->orderBy('name')->orderBy('id')
             ->get();
     }
@@ -77,7 +93,7 @@ class CateringReport
     }
 
     /** @param  list<string>  $types  @return Person */
-    private function person(Guest $guest, array $types, bool $menus, bool $seating): array
+    private function person(Guest $guest, array $types, bool $menus, bool $seating, ?SeatingState $state = null): array
     {
         $dishes = [];
         $picks = [];
@@ -100,6 +116,10 @@ class CateringReport
             'name' => $guest->name,
             'companion_of' => $guest->parent?->name,
             'status' => $guest->rsvp_status,
+            'rsvp' => $guest->rsvp_status,
+            'away' => $guest->rsvp_status === SeatingState::AWAY,
+            'party_id' => $state?->partyOf[$guest->id] ?? ($guest->parent_id ?? $guest->id),
+            'party_label' => $state ? $state->label($state->partyOf[$guest->id] ?? $guest->id) : ($guest->parent?->name ?? $guest->name),
             'table' => $assignment?->table?->name,
             'table_id' => $assignment?->table_id,
             'capacity' => $assignment?->table?->capacity,
@@ -147,20 +167,48 @@ class CateringReport
      * @param  list<string>  $types
      * @return list<array<string, mixed>>
      */
-    private function tables(Collection $people, array $types, bool $menus): array
+    private function tables(Collection $people, array $types, bool $menus, array $warnings = []): array
     {
         return $people->whereNotNull('table')->groupBy('table_id')
-            ->map(function (Collection $group) use ($types, $menus) {
+            ->map(function (Collection $group, $tableId) use ($types, $menus, $warnings) {
                 $sorted = $group->sortBy(fn ($p) => [$p['seat'] ?? PHP_INT_MAX, $p['name']])->values();
+                $fed = $sorted->where('away', false)->values();
 
                 return [
                     'name' => $sorted[0]['table'],
                     'capacity' => $sorted[0]['capacity'],
-                    'people' => $sorted->count(),
-                    'dishes' => $menus ? $this->dishCounts($sorted, $types) : [],
+                    'people' => $fed->count(),
+                    'away' => $sorted->count() - $fed->count(),
+                    'dishes' => $menus ? $this->dishCounts($fed, $types) : [],
+                    'warnings' => $warnings[$tableId] ?? [],
                     'guests' => $sorted->all(),
                 ];
             })
             ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
+    }
+
+    /**
+     * The warnings of the board, per table, with names instead of ids (the file has no ids): `party_split` and
+     * `not_attending`. Over capacity is a screen matter, not a catering one.
+     *
+     * @return array<int, list<array{table: string, type: string, guests: list<string>}>> table id => rows
+     */
+    private function warnings(?array $board, ?SeatingState $state): array
+    {
+        $out = [];
+        foreach ($board['tables'] ?? [] as $table) {
+            foreach ($table['warnings'] as $warning) {
+                if ($warning['type'] === 'over_capacity') {
+                    continue;
+                }
+                $out[$table['id']][] = [
+                    'table' => $table['name'],
+                    'type' => $warning['type'],
+                    'guests' => array_map(fn (int $id) => $state->guests[$id]['name'], $warning['guest_ids']),
+                ];
+            }
+        }
+
+        return $out;
     }
 }

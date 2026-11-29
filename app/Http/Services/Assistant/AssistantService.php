@@ -170,6 +170,9 @@ class AssistantService
             'late' => $def->lateMonths,
             'guests' => $facts->pendingGuests,
             'done' => $result->progressDone,
+            'seated' => $facts->seatedGuests,
+            'unseated' => $facts->unseatedGuests,
+            'total' => $facts->totalGuests,
         ]);
 
         return [

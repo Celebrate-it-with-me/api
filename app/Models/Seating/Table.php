@@ -17,12 +17,22 @@ class Table extends Model
         'name',
         'capacity',
         'type',
+        'shape',
+        'position',
         'priority',
         'reserved_for',
         'location',
     ];
 
+    /** Shapes a table can have; `round` is the default (Seating 1.5). */
+    public const SHAPES = ['round', 'rectangular', 'imperial'];
+
+    protected $attributes = [
+        'shape' => 'round',
+    ];
+
     protected $casts = [
+        'position' => 'array',
         'capacity' => 'integer',
         'priority' => 'integer',
     ];

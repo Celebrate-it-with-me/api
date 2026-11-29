@@ -20,6 +20,8 @@ class TableResource extends JsonResource
             'name' => $this->name,
             'capacity' => $this->capacity,
             'type' => $this->type,
+            'shape' => $this->shape ?? 'round',
+            'position' => $this->position,
             'priority' => $this->priority,
             'reserved_for' => $this->reserved_for,
             'location' => $this->location,
