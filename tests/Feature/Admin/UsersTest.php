@@ -97,8 +97,8 @@ describe('listing and profile', function () {
         usersStaff('support');
         $meta = fn (string $q = '') => $this->actingAsReauthed($admin)->getJson(ADMIN_USERS . $q)->assertOk()->json('meta');
 
-        // two demo accounts + the support member + the superadmin himself
-        expect($meta()['hiddenInternal'])->toBe(4)->and($meta('?internal=1')['hiddenInternal'])->toBe(0);
+        // two demo accounts + the support member + the superadmin himself + the seeded local admin (admin@cwm.test)
+        expect($meta()['hiddenInternal'])->toBe(5)->and($meta('?internal=1')['hiddenInternal'])->toBe(0);
     });
 
     it('searches, filters and hides internal accounts by default', function () {
