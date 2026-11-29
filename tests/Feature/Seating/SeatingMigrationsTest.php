@@ -1,6 +1,7 @@
 <?php
 
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -38,7 +39,7 @@ it('a guest can sit at one table only: the unique index exists and the migration
     $guest = svGuest($event, 'G');
     svSeat($table, $guest);
 
-    expect(fn () => DB::transaction(fn () => svSeat($table, $guest)))->toThrow(\Illuminate\Database\QueryException::class);
+    expect(fn () => DB::transaction(fn () => svSeat($table, $guest)))->toThrow(QueryException::class);
 
     // Rebuild the situation before the index existed, then run the migration again.
     $migration = migrationFile('2027_08_01_000002_unique_guest_on_table_assignments');

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Guest;
 use App\Models\Seating\Table;
 use App\Models\Seating\TableAssignment;
 use Database\Seeders\DatabaseSeeder;
@@ -134,7 +135,7 @@ it('unassign: exactly one form, version mandatory for a table or all, and permis
 
 it('unassign all also removes the ghost rows of deleted guests', function () {
     [$event, $u, $api, $t, $main] = actSplit();
-    \App\Models\Guest::query()->where('id', $main->id)->update(['deleted_at' => now()]);
+    Guest::query()->where('id', $main->id)->update(['deleted_at' => now()]);
 
     $this->actingAs($u['owner'])->postJson("$api/seating/unassign", ['all' => true, 'version' => svBoard($this, $u['owner'], $api)['version']])->assertOk();
 

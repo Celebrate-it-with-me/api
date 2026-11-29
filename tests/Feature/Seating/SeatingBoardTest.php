@@ -1,8 +1,6 @@
 <?php
 
 use App\Http\Services\AppServices\Seating\SeatingBoard;
-use App\Models\Events;
-use App\Models\Guest;
 use App\Models\Seating\TableAssignment;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;

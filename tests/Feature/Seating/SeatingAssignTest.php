@@ -84,7 +84,7 @@ it('assign: an old version is a conflict that carries the current board; no vers
 
 it('assign: validation, foreign ids and permissions', function () {
     [$event, $u, $api, $big, $small, $main] = asgSetup();
-    [$other, , ] = svEvent();
+    [$other] = svEvent();
     $stranger = svGuest($other, 'Elsewhere');
     $foreignTable = svTable($other, 'Foreign');
     $post = fn (array $body, string $role = 'owner') => $this->actingAs($u[$role])->postJson("$api/seating/assign", $body);

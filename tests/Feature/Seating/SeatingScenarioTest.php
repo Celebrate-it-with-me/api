@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Events;
+use App\Models\Guest;
+use App\Models\Seating\Table;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\Demo\DemoSeeder;
@@ -62,8 +64,8 @@ function scnSortKeys(mixed $value): mixed
 function scnNames(Events $event): array
 {
     return [
-        \App\Models\Guest::where('event_id', $event->id)->pluck('name', 'id')->all(),
-        \App\Models\Seating\Table::where('event_id', $event->id)->pluck('name', 'id')->all(),
+        Guest::where('event_id', $event->id)->pluck('name', 'id')->all(),
+        Table::where('event_id', $event->id)->pluck('name', 'id')->all(),
     ];
 }
 
