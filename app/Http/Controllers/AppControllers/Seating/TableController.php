@@ -312,13 +312,10 @@ class TableController extends Controller
         abort_unless($user && in_array($permission, $user->getEventPermissions($event), true), 403);
     }
 
-    /** Fields of a table write: the optional `version` is a lock token, not a column, and a null shape means "keep it". */
+    /** Fields of a table write: the optional `version` is a lock token, not a column. */
     private function tableData(array $data): array
     {
         unset($data['version']);
-        if (array_key_exists('shape', $data) && $data['shape'] === null) {
-            unset($data['shape']);
-        }
 
         return $data;
     }
