@@ -1,11 +1,10 @@
 name: CI
 
+# Only on pull requests (the merge does not repeat the run) and by hand before tagging a release.
 on:
   pull_request:
     branches: [develop, main, 'release/**']
-  push:
-    branches: [develop, main, 'release/**']
-    tags: ['v*']
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -18,7 +17,7 @@ jobs:
   test:
     name: Pint and Pest
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:17-alpine
@@ -58,8 +57,9 @@ jobs:
           php artisan key:generate --ansi
       - name: Code style (Pint)
         run: ./vendor/bin/pint --test
-      - name: Tests (Pest)
-        run: php artisan test
+      # Parallel: Laravel creates testing_test_1, testing_test_2 next to `testing`; POSTGRES_USER=root is a superuser, so it may.
+      - name: Tests (Pest, 2 processes)
+        run: php artisan test --parallel --processes=2
 
   audit:
     name: Composer audit
