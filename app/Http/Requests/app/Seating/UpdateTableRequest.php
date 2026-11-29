@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\app\Seating;
 
+use App\Models\Seating\Table;
 use Illuminate\Validation\Rule;
 
 class UpdateTableRequest extends SeatingRequest
@@ -30,6 +31,11 @@ class UpdateTableRequest extends SeatingRequest
                 },
             ],
             'type' => ['sometimes', 'required', Rule::in(['vip', 'family', 'friends', 'general'])],
+            'shape' => ['sometimes', Rule::in(Table::SHAPES)],
+            'position' => ['sometimes', 'nullable', 'array:x,y'],
+            'position.x' => ['required_with:position', 'numeric', 'between:-100000,100000'],
+            'position.y' => ['required_with:position', 'numeric', 'between:-100000,100000'],
+            'version' => ['nullable', 'string', 'max:64'],
             'priority' => ['sometimes', 'required', 'integer', 'min:1', 'max:10'],
             'reserved_for' => ['nullable', 'string', 'max:100'],
             'location' => ['nullable', Rule::in(['front', 'center', 'back', 'side', 'entrance'])],
@@ -56,6 +62,19 @@ class UpdateTableRequest extends SeatingRequest
             'priority.max' => $m('priority_max'),
             'reserved_for.max' => $m('reserved_for_max'),
             'location.in' => $m('location_in'),
+            'shape.in' => __('seating.board.validation.shape_in'),
+            'position.array' => __('seating.board.validation.position_invalid'),
+            'position.x.required_with' => __('seating.board.validation.position_invalid'),
+            'position.y.required_with' => __('seating.board.validation.position_invalid'),
+            'position.x.numeric' => __('seating.board.validation.position_invalid'),
+            'position.y.numeric' => __('seating.board.validation.position_invalid'),
         ];
+    }
+
+    public function version(): ?string
+    {
+        $version = $this->input('version');
+
+        return is_string($version) && $version !== '' ? $version : null;
     }
 }

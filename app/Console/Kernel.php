@@ -17,11 +17,11 @@ class Kernel extends ConsoleKernel
         // Schedule commands to run periodically.
         $schedule->command('invites:send-initial')->everyTenMinutes();
         $schedule->command('invites:resend')->dailyAt('08:00');
-        $schedule->command('invites:expire')->dailyAt('01:00');
+        $schedule->command('invites:expire')->dailyAt('01:00')->withoutOverlapping()->onOneServer();
         $schedule->command('budget-item:reminders')->daily();
-        $schedule->command('admin:audit-prune')->dailyAt('03:00');
-        $schedule->command('modules:prune-overrides')->dailyAt('03:30');
-        $schedule->command('impersonation:close-expired')->everyMinute();
+        $schedule->command('admin:audit-prune')->dailyAt('03:00')->withoutOverlapping()->onOneServer();
+        $schedule->command('modules:prune-overrides')->dailyAt('03:30')->withoutOverlapping()->onOneServer();
+        $schedule->command('impersonation:close-expired')->everyMinute()->withoutOverlapping()->onOneServer();
         $schedule->call(fn () => Cache::put(QueueStatus::HEARTBEAT_KEY, now()->toIso8601String(), 600))->name('health-heartbeat')->everyMinute();
     }
 

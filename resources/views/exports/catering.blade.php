@@ -39,6 +39,17 @@
 @unless($r['menus'])<div class="note">{{ $t('note_menus_off') }}</div>@endunless
 @unless($r['seating'])<div class="note">{{ $t('note_seating_off') }}</div>@endunless
 
+@if($r['seating'] && count($r['warnings']))
+<h2>{{ $t('warnings_title') }}</h2>
+<table>
+    <colgroup><col style="width: 25%"><col style="width: 35%"><col style="width: 40%"></colgroup>
+    <tr><th>{{ $t('table') }}</th><th>{{ $t('warning') }}</th><th>{{ $t('guest') }}</th></tr>
+    @foreach($r['warnings'] as $w)
+        <tr><td>{{ $w['table'] }}</td><td>{{ $t('warning_' . $w['type']) }}</td><td>{{ implode(', ', $w['guests']) }}</td></tr>
+    @endforeach
+</table>
+@endif
+
 @if($r['menus'])
 <h2>{{ $t('sheet_summary') }}</h2>
 @foreach($r['summary'] as $k => $block)
@@ -95,7 +106,7 @@
                 <th>{{ $t('restrictions') }}</th></tr></thead>
             @foreach($table['guests'] as $p)
                 <tr><td>{{ $p['seat'] }}</td>
-                    <td>{{ $p['name'] }}@if($p['companion_of']) <span class="muted">({{ $t('companion_of') }} {{ $p['companion_of'] }})</span>@endif @if($r['include_pending'] && $p['status'] === 'pending')<span class="muted">[{{ $t('status_pending') }}]</span>@endif</td>
+                    <td>{{ $p['name'] }}@if($p['companion_of']) <span class="muted">({{ $t('companion_of') }} {{ $p['companion_of'] }})</span>@endif @if($r['include_pending'] && $p['status'] === 'pending')<span class="muted">[{{ $t('status_pending') }}]</span>@endif @if($p['away'])<span class="muted">[{{ $t('away_marker') }}]</span>@endif @if($p['party_label'] !== $p['name'])<span class="muted">&middot; {{ $t('group') }}: {{ $p['party_label'] }}</span>@endif</td>
                     @foreach($r['types'] as $k)<td>{{ $p['dishes'][$k] }}</td>@endforeach
                     <td>{{ $p['diets'] }}</td></tr>
             @endforeach

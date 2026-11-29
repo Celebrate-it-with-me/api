@@ -10,6 +10,16 @@ class MoveGuestRequest extends SeatingRequest
     {
         $event = $this->event();
 
+        // The batch form (Seating 1.5) is told apart by `guest_ids`; the old single-guest body is unchanged.
+        if ($this->has('guest_ids')) {
+            return [
+                'guest_ids' => ['bail', 'required', 'array', 'min:1', 'max:500'],
+                'guest_ids.*' => ['bail', 'integer', Rule::exists('guests', 'id')->where('event_id', $event->id)->whereNull('deleted_at')],
+                'to_table_id' => ['bail', 'required', 'integer', Rule::exists('tables', 'id')->where('event_id', $event->id)],
+                'version' => ['nullable', 'string', 'max:64'],
+            ];
+        }
+
         return [
             'guest_id' => ['bail', 'required', 'integer', Rule::exists('guests', 'id')->where('event_id', $event->id)->whereNull('deleted_at')],
             'to_table_id' => ['bail', 'required', 'integer', Rule::exists('tables', 'id')->where('event_id', $event->id)],

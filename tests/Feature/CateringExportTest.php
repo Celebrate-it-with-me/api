@@ -115,7 +115,7 @@ it('summarizes the dishes per course and the people without a choice', function 
     $rows = catRows($book, 0);
 
     expect($response->headers->get('content-disposition'))->toContain('catering-xv-cat-')
-        ->and($book->getSheetCount())->toBe(4)
+        ->and($book->getSheetCount())->toBe(5)
         ->and($rows[0])->toBe(['Tipo', 'Plato', 'Dieta', 'Cantidad'])
         ->and(array_slice($rows, 1, 8))->toBe([
             ['Entrada', 'Ensalada César', null, 3],
@@ -143,10 +143,10 @@ it('counts dishes per table, lists the people by seat and leaves contact data ou
         ->and($tables[1])->toBe(['Mesa 1', 2, 6, 'Entrada', 'Ensalada César', null, 1])
         ->and(collect($tables)->contains(fn ($r) => $r[0] === 'Mesa 2' && $r[4] === 'Ensalada César' && $r[6] === 2))->toBeTrue()
         ->and(collect($tables)->pluck(0)->unique()->values()->all())->toBe(['Mesa', 'Mesa 1', 'Mesa 2'])
-        ->and($list[0])->toBe(['Mesa', 'Asiento', 'Invitado', 'Acompañante de', 'Entrada', 'Plato fuerte', 'Postre', 'Restricciones'])
-        ->and($list[1])->toBe(['Mesa 1', 1, 'Ana Núñez', null, 'Ensalada César', 'Pollo asado', 'Flan', null])
-        ->and($list[2])->toBe(['Mesa 1', 2, 'Luis Núñez', 'Ana Núñez', 'Sopa de calabaza', 'Pasta sin gluten', null, 'Vegano; Sin gluten; Nueces'])
-        ->and($none[0])->toBe(['Invitado', 'Acompañante de', 'Entrada', 'Plato fuerte', 'Postre', 'Restricciones'])
+        ->and($list[0])->toBe(['Mesa', 'Asiento', 'Invitado', 'Acompañante de', 'Entrada', 'Plato fuerte', 'Postre', 'Restricciones', 'Grupo', 'RSVP'])
+        ->and($list[1])->toBe(['Mesa 1', 1, 'Ana Núñez', null, 'Ensalada César', 'Pollo asado', 'Flan', null, 'Ana Núñez', 'Confirmado'])
+        ->and($list[2])->toBe(['Mesa 1', 2, 'Luis Núñez', 'Ana Núñez', 'Sopa de calabaza', 'Pasta sin gluten', null, 'Vegano; Sin gluten; Nueces', 'Ana Núñez', 'Confirmado'])
+        ->and($none[0])->toBe(['Invitado', 'Acompañante de', 'Entrada', 'Plato fuerte', 'Postre', 'Restricciones', 'Grupo', 'RSVP'])
         ->and(collect($none)->pluck(0)->all())->toBe(['Invitado', 'Sin Mesa']);
     expect(json_encode([$tables, $list, $none]))->not->toContain('secreto@example.com')->not->toContain('3055550199')->not->toContain('Declina');
 });
@@ -190,11 +190,11 @@ it('leaves the dishes out, and says so, when the menu module is off', function (
     $book = catBook($this->actingAs($u['owner'])->get($url));
     $summary = catRows($book, 0);
 
-    expect($book->getSheetCount())->toBe(4)
+    expect($book->getSheetCount())->toBe(5)
         ->and(json_encode($summary, JSON_UNESCAPED_UNICODE))->toContain('El módulo de menú está apagado')->not->toContain('Ensalada')
         ->and(catRows($book, 1)[0])->toBe(['Mesa', 'Personas', 'Capacidad'])
         ->and(catRows($book, 1)[1])->toBe(['Mesa 1', 2, 6])
-        ->and(catRows($book, 2)[0])->toBe(['Mesa', 'Asiento', 'Invitado', 'Acompañante de', 'Restricciones'])
+        ->and(catRows($book, 2)[0])->toBe(['Mesa', 'Asiento', 'Invitado', 'Acompañante de', 'Restricciones', 'Grupo', 'RSVP'])
         ->and(json_encode(catRows($book, 2), JSON_UNESCAPED_UNICODE))->not->toContain('Pollo')->toContain('Nueces');
 });
 
@@ -372,4 +372,69 @@ it('writes a light PDF: fonts are subset, not embedded whole', function () {
     $pdf = $this->actingAs($u['owner'])->get("$url?format=pdf")->assertOk()->baseResponse->getContent();
 
     expect(strlen($pdf))->toBeLessThan(300_000);
+});
+
+// ---------------------------------------------------------------- Seating 1.5: groups, RSVP and warnings
+
+/** Two tables: a party split between them, and an away guest who still sits at the first one. */
+function catSplitWorld(Events $event): array
+{
+    $one = svTable($event, 'Mesa 1', 6);
+    $two = svTable($event, 'Mesa 2', 6);
+    $main = catGuest($event, 'Ana Núñez');
+    $kid = catGuest($event, 'Luis Núñez', 'attending', $main->id);
+    $away = catGuest($event, 'Paco Ruiz', 'not-attending');
+    svSeat($one, $main);
+    svSeat($one, $away);
+    svSeat($two, $kid);
+
+    return compact('main', 'kid', 'away');
+}
+
+it('adds the group, the RSVP and a warnings sheet, and keeps away people out by default', function () {
+    [$event, $u, $url] = cateringEvent();
+    catSplitWorld($event);
+
+    $book = catBook($this->actingAs($u['owner'])->get($url)->assertOk());
+    $list = catRows($book, 1 + 1);
+    $warnings = catRows($book, 4);
+
+    expect($book->getSheetCount())->toBe(5)->and($book->getSheet(4)->getTitle())->toBe('Avisos')
+        ->and($list[0])->toBe(['Mesa', 'Asiento', 'Invitado', 'Acompañante de', 'Restricciones', 'Grupo', 'RSVP'])
+        ->and(json_encode($list, JSON_UNESCAPED_UNICODE))->not->toContain('Paco Ruiz')
+        ->and($warnings[0])->toBe(['Mesa', 'Aviso', 'Invitado'])
+        ->and(collect($warnings)->firstWhere(0, 'Mesa 1'))->toBe(['Mesa 1', 'Grupo separado en mesas distintas', 'Ana Núñez'])
+        // The warning stays even when the away guest is not listed: the venue must know the seat is taken.
+        ->and(collect($warnings)->pluck(1)->all())->toContain('Sentado y no asiste');
+});
+
+it('include_not_attending lists the away people who sit at a table, marked, and never counts them', function () {
+    [$event, $u, $url] = cateringEvent();
+    catSplitWorld($event);
+
+    $book = catBook($this->actingAs($u['owner'])->get("$url?include_not_attending=1")->assertOk());
+    $list = catRows($book, 2);
+    $tables = catRows($book, 1);
+    $row = collect($list)->firstWhere(2, 'Paco Ruiz');
+
+    expect($row)->toBe(['Mesa 1', 2, 'Paco Ruiz', null, null, 'Paco Ruiz', 'No asiste'])
+        ->and(collect(catRows($book, 4))->pluck(1)->all())->toContain('Sentado y no asiste')
+        ->and(json_encode(catRows($book, 0), JSON_UNESCAPED_UNICODE))->toContain('Total de personas');
+    expect($tables[0])->toContain('Mesa');
+
+    $this->actingAs($u['owner'])->get("$url?include_not_attending=maybe")->assertStatus(302);
+});
+
+it('the PDF carries the warnings, the group and the away marker', function () {
+    [$event, $u, $url] = cateringEvent('premium', 'en');
+    catSplitWorld($event);
+
+    $response = $this->actingAs($u['owner'])->get("$url?format=pdf&include_not_attending=1&locale=en")->assertOk();
+
+    expect(str_starts_with($response->baseResponse->getContent(), '%PDF'))->toBeTrue();
+    $report = app(CateringReport::class)->build($event, false, 'en', true);
+    expect(collect($report['warnings'])->pluck('type')->sort()->values()->all())->toBe(['not_attending', 'party_split', 'party_split'])
+        ->and(collect($report['tables'])->firstWhere('name', 'Mesa 1'))->toMatchArray(['people' => 1, 'away' => 1]);
+    $html = view('exports.catering', ['r' => $report])->render();
+    expect($html)->toContain('Warnings')->toContain('Group split across tables')->toContain('[Not attending]')->toContain('Group: Ana Núñez');
 });

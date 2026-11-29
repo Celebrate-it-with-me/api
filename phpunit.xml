@@ -19,6 +19,16 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- Hermetic: CI copies .env.example and a developer has their own .env; the suite must not depend on either. -->
+        <env name="APP_URL" value="http://dev.api.cwm.com"/>
+        <env name="DEFAULT_ADMIN_EMAIL" value=""/>
+        <env name="DEFAULT_ADMIN_PASSWORD" value=""/>
+        <env name="INVOICING_ISSUER_NAME" value="[Razón social pendiente]"/>
+        <env name="INVOICING_ISSUER_ADDRESS" value="[Dirección pendiente]"/>
+        <env name="INVOICING_ISSUER_TAX_ID" value="[Identificación fiscal pendiente]"/>
+        <env name="INVOICING_ISSUER_WEBSITE" value="quinvite.com"/>
+        <env name="INVOICING_TAX_RATE" value="0"/>
+        <env name="INVOICING_TAX_LABEL" value="Tax"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_DRIVER" value="array"/>
         <env name="CACHE_STORE" value="array"/>

@@ -19,12 +19,12 @@ final class AssistantReasons
 
     /** Plural word => singular, applied to a sentence whose count is exactly 1. */
     private const SINGULAR = [
-        'es' => ['Faltan' => 'Falta', 'meses' => 'mes', 'días' => 'día', 'cosas' => 'cosa', 'otras' => 'otra', 'invitados' => 'invitado', 'salen' => 'sale', 'dependen' => 'depende'],
+        'es' => ['Faltan' => 'Falta', 'meses' => 'mes', 'días' => 'día', 'cosas' => 'cosa', 'otras' => 'otra', 'invitados' => 'invitado', 'faltan' => 'falta', 'salen' => 'sale', 'dependen' => 'depende'],
         'en' => ['months' => 'month', 'days' => 'day', 'things' => 'thing', 'guests' => 'guest', 'depend' => 'depends', "haven't" => "hasn't"],
     ];
 
     /**
-     * @param  array{months: ?float, days: ?int, unlocks: int, late: float, guests: int, done: int}  $context
+     * @param  array{months: ?float, days: ?int, unlocks: int, late: float, guests: int, done: int, seated?: int, unseated?: int, total?: int}  $context
      * @return array{reason: string, params: array<string, int|float>}
      */
     public function render(EvaluatedTask $task, string $lang, array $context): array
@@ -51,11 +51,16 @@ final class AssistantReasons
             'late' => $this->number($this->roundMonths($context['late']), $lang),
             'guests' => $context['guests'] > 0 ? $context['guests'] : null,
             'done' => $context['done'],
+            // Seating counts: zero is a real answer here, never "no value".
+            'seated' => $context['seated'] ?? 0,
+            'unseated' => $context['unseated'] ?? 0,
+            'total' => $context['total'] ?? 0,
         ];
         $raw = [
             'months' => $context['months'] === null ? null : $this->roundMonths($context['months']),
             'days' => $context['days'], 'unlocks' => $values['unlocks'], 'late' => $this->roundMonths($context['late']),
             'guests' => $values['guests'], 'done' => $context['done'],
+            'seated' => $values['seated'], 'unseated' => $values['unseated'], 'total' => $values['total'],
         ];
 
         $used = [];
@@ -105,7 +110,7 @@ final class AssistantReasons
     {
         foreach ($markers as $marker) {
             $value = $raw[$marker] ?? null;
-            if (! in_array($marker, ['months', 'late', 'days', 'unlocks', 'guests'], true) || ! is_numeric($value)) {
+            if (! in_array($marker, ['months', 'late', 'days', 'unlocks', 'guests', 'unseated'], true) || ! is_numeric($value)) {
                 continue;
             }
             if (in_array($marker, ['months', 'late'], true) && (float) $value === 0.0) {

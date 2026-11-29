@@ -22,6 +22,8 @@ final class ImpersonationRules
         'DELETE api/v1/app/event/{event}/collaborators/{user}',
         // Emptying every table or deleting one is a mass change the owner must do herself; seating and moving one guest stay with support.
         'DELETE api/v1/app/event/{event}/seating/clear-all',
+        // Same for the 1.5 `unassign`: it can empty a table or all of them.
+        'POST api/v1/app/event/{event}/seating/unassign',
         'DELETE api/v1/app/event/{event}/tables/{table}',
         'GET api/v1/app/event/{event}/budget/export',
         'GET api/v1/app/event/{event}/menus/guests/download',
@@ -145,6 +147,7 @@ final class ImpersonationRules
         'GET api/v1/app/event/{event}/roster/import/template',
         'GET api/v1/app/event/{event}/rsvp/stats',
         'GET api/v1/app/event/{event}/save-the-date',
+        'GET api/v1/app/event/{event}/seating',
         'GET api/v1/app/event/{event}/seating/unassigned',
         'GET api/v1/app/event/{event}/suggest-music',
         'GET api/v1/app/event/{event}/suggest-music-config',
@@ -189,8 +192,10 @@ final class ImpersonationRules
         'POST api/v1/app/event/{event}/roster/{guest}/companions',
         'POST api/v1/app/event/{event}/roster/{guest}/shared',
         'POST api/v1/app/event/{event}/rsvp/guests/{guest}/revert-confirmation',
+        'POST api/v1/app/event/{event}/seating/assign',
         'POST api/v1/app/event/{event}/seating/bulk-assign',
         'POST api/v1/app/event/{event}/seating/move',
+        'POST api/v1/app/event/{event}/seating/reunite',
         'POST api/v1/app/event/{event}/suggest-music',
         'POST api/v1/app/event/{event}/suggest-music-config',
         'POST api/v1/app/event/{event}/sweet-memories-config',

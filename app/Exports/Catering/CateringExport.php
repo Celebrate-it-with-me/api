@@ -27,6 +27,7 @@ class CateringExport implements Export, WithMultipleSheets
             $sheets[] = new CateringSheet($this->t('sheet_tables'), $this->tableHeadings(), $this->tableRows());
             $sheets[] = new CateringSheet($this->t('sheet_list'), $this->listHeadings(true), $this->listRows(true));
             $sheets[] = new CateringSheet($this->t('sheet_no_table'), $this->listHeadings(false), $this->listRows(false));
+            $sheets[] = new CateringSheet($this->t('sheet_warnings'), [$this->t('table'), $this->t('warning'), $this->t('guest')], $this->warningRows());
         }
 
         return $sheets;
@@ -108,7 +109,7 @@ class CateringExport implements Export, WithMultipleSheets
             $head[] = $this->type($type);
         }
 
-        return [...$head, $this->t('restrictions')];
+        return [...$head, $this->t('restrictions'), $this->t('group'), $this->t('rsvp')];
     }
 
     /** @return list<list<string|int|null>> */
@@ -128,7 +129,13 @@ class CateringExport implements Export, WithMultipleSheets
                 $row[] = $p['dishes'][$type];
             }
 
-            return [...$row, $p['diets']];
+            return [...$row, $p['diets'], $p['party_label'], $this->t('status_' . $p['rsvp'])];
         }, $people);
+    }
+
+    /** @return list<list<string|int|null>> */
+    private function warningRows(): array
+    {
+        return array_map(fn (array $w) => [$w['table'], $this->t('warning_' . $w['type']), implode(', ', $w['guests'])], $this->report['warnings']);
     }
 }

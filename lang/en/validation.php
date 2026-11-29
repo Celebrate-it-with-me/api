@@ -204,6 +204,7 @@ return [
         'guest.menuItemIds.*' => 'guest dish',
         'guest.menuSelected' => 'guest menu',
         'include_pending' => 'include pending',
+        'include_not_attending' => 'include people not attending',
         'q' => 'search',
         'checklist' => 'checklist',
         'ack_third_party_marks' => 'third-party marks acknowledgement',
