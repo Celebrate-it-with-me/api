@@ -33,6 +33,7 @@ use App\Http\Controllers\AppControllers\PublicSuggestedMusicController;
 use App\Http\Controllers\AppControllers\RsvpController;
 use App\Http\Controllers\AppControllers\SaveTheDate\SaveTheDateController;
 use App\Http\Controllers\AppControllers\Seating\CateringExportController;
+use App\Http\Controllers\AppControllers\Seating\SeatingBoardController;
 use App\Http\Controllers\AppControllers\Seating\TableController;
 use App\Http\Controllers\AppControllers\SpotifySearchController;
 use App\Http\Controllers\AppControllers\SuggestedMusicConfigController;
@@ -376,6 +377,11 @@ Route::middleware(['auth:sanctum', 'not.suspended', 'impersonation.guard', 'refr
 
             // Seating
             Route::prefix('seating')->name('seating.')->middleware('module.access:seating')->group(function () {
+                // Seating 1.5 board: one read, all-or-nothing writes (docs/plans/seating-v15-contract.md).
+                Route::get('', [SeatingBoardController::class, 'show'])->name('board');
+                Route::post('assign', [SeatingBoardController::class, 'assign'])->name('board.assign');
+                Route::post('reunite', [SeatingBoardController::class, 'reunite'])->name('board.reunite');
+                Route::post('unassign', [SeatingBoardController::class, 'unassign'])->name('board.unassign');
                 Route::get('unassigned', [TableController::class, 'unassignedGuests'])->name('unassigned-guests');
                 Route::post('move', [TableController::class, 'moveGuest'])->name('move-guest');
                 Route::post('bulk-assign', [TableController::class, 'bulkAssign'])->name('bulk-assign');

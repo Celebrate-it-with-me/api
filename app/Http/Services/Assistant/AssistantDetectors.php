@@ -20,9 +20,6 @@ final class AssistantDetectors
     /** Share of main guests that answered for `rsvp_responses`. */
     public const RESPONDED_RATIO = 0.8;
 
-    /** Share of confirmed guests with a table for `seating`. */
-    public const SEATED_RATIO = 0.9;
-
     /** People on the list for `guest_list`: this many, or half of the plan's guest limit if that is fewer. */
     public const LIST_PEOPLE = 20;
 
@@ -61,7 +58,8 @@ final class AssistantDetectors
             'invitations_sent' => $this->ratio($f->invitedGuests, $f->mainGuests, self::SENT_RATIO),
             'rsvp_deadline' => $f->rsvpDeadline,
             'rsvp_responses' => $this->ratio($f->respondedGuests, $f->mainGuests, self::RESPONDED_RATIO),
-            'seating' => $this->ratio($f->seatedConfirmedGuests, $f->confirmedGuests, self::SEATED_RATIO),
+            // Done only when nobody who attends or may attend is left without a table; a seated "not attending" guest is a warning in Tables, not a blocker.
+            'seating' => ($f->seatedGuests + $f->unseatedGuests) === 0 ? null : $f->unseatedGuests === 0,
             'payments_due' => $f->budgetItems === 0 ? null : $f->paymentsPending === 0,
             'padrinos_thanks' => $f->padrinos === 0 ? null : $f->padrinosThanked >= 1,
             default => null,

@@ -3,6 +3,7 @@
 namespace App\Http\Services\Assistant;
 
 use App\Http\Services\AppServices\EventModules;
+use App\Http\Services\AppServices\Seating\SeatingBoard;
 use App\Models\Events;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +48,8 @@ class AssistantFactsLoader
         }
 
         $config = $event->template_config;
+        // One definition of "seated" for Tables and the assistant: everybody who has a table (Seating 1.5).
+        $seating = SeatingBoard::counts($event);
 
         return new EventFacts(
             eventType: (string) ($event->eventType?->slug ?? ''),
@@ -62,8 +65,9 @@ class AssistantFactsLoader
             invitedGuests: (int) $counts->invited,
             respondedGuests: (int) $counts->responded,
             pendingGuests: (int) $counts->pending,
-            confirmedGuests: (int) $counts->confirmed,
-            seatedConfirmedGuests: (int) $counts->seated,
+            seatedGuests: $seating['seated'],
+            unseatedGuests: $seating['unseated'],
+            totalGuests: $seating['total_people'],
             planMaxGuests: $event->eventPlan?->max_guests !== null ? (int) $event->eventPlan->max_guests : null,
             padrinos: (int) $counts->padrinos,
             padrinosThanked: (int) $counts->padrinos_thanked,
@@ -100,13 +104,10 @@ class AssistantFactsLoader
               (select count(*) from guests where {$main} and phone is not null and trim(phone) <> '') as with_phone,
               (select count(*) from guests where {$main} and rsvp_status <> 'pending') as responded,
               (select count(*) from guests where {$main} and rsvp_status = 'pending') as pending,
-              (select count(*) from guests where event_id = {$id} and deleted_at is null and rsvp_status = 'attending') as confirmed,
               (select count(*) from guests g where g.event_id = {$id} and g.parent_id is null and g.deleted_at is null and (
                   exists (select 1 from guest_invitations gi where gi.guest_id = g.id)
                   or exists (select 1 from whatsapp_messages wm where wm.guest_id = g.id and wm.status in ('sent', 'delivered', 'read'))
               )) as invited,
-              (select count(distinct ta.guest_id) from table_assignments ta join guests g on g.id = ta.guest_id
-                 where g.event_id = {$id} and g.deleted_at is null and g.rsvp_status = 'attending') as seated,
               (select count(*) from padrinos where event_id = {$id}) as padrinos,
               (select count(*) from padrinos where event_id = {$id} and thanks_text is not null and trim(thanks_text) <> '') as padrinos_thanked,
               exists (select 1 from dress_codes where event_id = {$id} and dress_code_type is not null) as dress_code,

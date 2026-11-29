@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\AppControllers\Seating;
 
+use App\Exceptions\SeatingBoardException;
 use App\Exceptions\SeatingException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\app\Seating\AssignGuestRequest;
@@ -12,6 +13,8 @@ use App\Http\Requests\app\Seating\UpdateTableRequest;
 use App\Http\Resources\AppResources\Seating\SeatGuestResource;
 use App\Http\Resources\AppResources\Seating\TableResource;
 use App\Http\Services\AppServices\ModuleSupport;
+use App\Http\Services\AppServices\Seating\SeatingBoard;
+use App\Http\Services\AppServices\Seating\SeatingMutations;
 use App\Http\Services\AppServices\Seating\TableServices;
 use App\Models\Events;
 use App\Models\Seating\Table;
@@ -25,7 +28,9 @@ use Illuminate\Http\Request;
 class TableController extends Controller
 {
     public function __construct(
-        protected TableServices $tableServices
+        protected TableServices $tableServices,
+        protected SeatingBoard $board,
+        protected SeatingMutations $mutations,
     ) {}
 
     public function index(Request $request, Events $event): JsonResponse
@@ -54,12 +59,13 @@ class TableController extends Controller
             app(ModuleSupport::class)->assertCanActivate($event, 'seating');
         }
 
-        $table = $this->tableServices->createTable($request->validated());
+        $table = $this->tableServices->createTable($this->tableData($request->validated()));
 
         return response()->json([
             'success' => true,
             'message' => __('seating.table_created'),
             'data' => new TableResource($table->load('assignedGuests')),
+            'meta' => ['board' => $this->board->build($event), 'can_edit' => true],
         ], 201);
     }
 
@@ -78,12 +84,19 @@ class TableController extends Controller
     {
         abort_if($table->event_id !== $event->id, 404);
 
-        $table = $this->tableServices->updateTable($table, $request->validated());
+        $data = $this->tableData($request->validated());
+
+        try {
+            [$table, $board] = $this->mutations->guarded($event, $request->version(), fn () => $this->tableServices->updateTable($table, $data));
+        } catch (SeatingBoardException $e) {
+            return $e->toResponse(true);
+        }
 
         return response()->json([
             'success' => true,
             'message' => __('seating.table_updated'),
             'data' => new TableResource($table->load('assignedGuests')),
+            'meta' => ['board' => $board, 'can_edit' => true],
         ]);
     }
 
@@ -92,15 +105,26 @@ class TableController extends Controller
         $this->allow($request, $event, 'edit_event');
         abort_if($table->event_id !== $event->id, 404);
 
-        $assignedCount = $this->tableServices->deleteTable($table);
+        $version = is_string($request->query('version')) && $request->query('version') !== '' ? $request->query('version') : null;
+
+        try {
+            // Deleting a table that holds people needs the version the client saw: it throws them off their seats.
+            if ($version === null && $table->assignments()->exists()) {
+                throw SeatingBoardException::conflict('version_required', [], [], 422);
+            }
+            [$assignedCount, $board] = $this->mutations->guarded($event, $version, fn () => $this->tableServices->deleteTable($table));
+        } catch (SeatingBoardException $e) {
+            return $e->toResponse(true);
+        }
 
         return response()->json([
             'success' => true,
             'message' => __('seating.table_deleted'),
-            'meta' => ['guests_unassigned' => $assignedCount],
+            'meta' => ['guests_unassigned' => $assignedCount, 'board' => $board, 'can_edit' => true],
         ]);
     }
 
+    /** @deprecated Seating 1.5 uses `POST seating/assign`; kept until the old screen is gone. */
     public function assignGuest(AssignGuestRequest $request, Events $event, Table $table): JsonResponse
     {
         abort_if($table->event_id !== $event->id, 404);
@@ -129,6 +153,22 @@ class TableController extends Controller
      */
     public function moveGuest(MoveGuestRequest $request, Events $event): JsonResponse
     {
+        // Seating 1.5: `guest_ids` moves several people at once, all or none, and answers with the board.
+        if ($request->has('guest_ids')) {
+            try {
+                $result = $this->mutations->moveMany($event, $request->user()->id, array_map('intval', $request->input('guest_ids')), (int) $request->input('to_table_id'), $request->input('version') ?: null);
+            } catch (SeatingBoardException $e) {
+                return $e->toResponse(true);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => __('seating.board.moved', ['table' => $result['table']['name']]),
+                'data' => $result['board'],
+                'meta' => ['can_edit' => true] + $result['meta'],
+            ]);
+        }
+
         try {
             [$from, $to, $guest] = $this->tableServices->moveGuest($event, (int) $request->guest_id, (int) $request->to_table_id, $request->user()->id);
         } catch (SeatingException $e) {
@@ -150,6 +190,7 @@ class TableController extends Controller
         ]);
     }
 
+    /** @deprecated Seating 1.5 uses `POST seating/unassign`; kept until the old screen is gone. */
     public function removeGuest(Request $request, Events $event, Table $table, int $guestId): JsonResponse
     {
         $this->allow($request, $event, 'edit_event');
@@ -181,6 +222,8 @@ class TableController extends Controller
     /**
      * Guests without a table. Query: `search`, `status` (attending|pending|not-attending|all), `page`, `per_page`
      * (max 200; without page and per_page everyone is returned).
+     *
+     * @deprecated Seating 1.5 reads `GET seating`; kept until the old screen is gone.
      */
     public function unassignedGuests(Request $request, Events $event): JsonResponse
     {
@@ -218,6 +261,8 @@ class TableController extends Controller
      * Bulk assign. Body `assignments: [{table_id, guest_ids: []}]`. Always 200 when the body is valid; what could not
      * be seated comes back in `meta.errors` as `{code, table_id, guest_id, message}` (codes: table_full,
      * guest_already_seated, guest_not_in_event, guest_not_found, table_not_in_event).
+     *
+     * @deprecated Seating 1.5 uses `POST seating/assign` (all or nothing); kept until the old screen is gone.
      */
     public function bulkAssign(BulkAssignRequest $request, Events $event): JsonResponse
     {
@@ -241,6 +286,7 @@ class TableController extends Controller
         }
     }
 
+    /** @deprecated Seating 1.5 uses `POST seating/unassign` with `all`; kept until the old screen is gone. */
     public function clearAll(Request $request, Events $event): JsonResponse
     {
         $this->allow($request, $event, 'edit_event');
@@ -264,6 +310,14 @@ class TableController extends Controller
     {
         $user = $request->user();
         abort_unless($user && in_array($permission, $user->getEventPermissions($event), true), 403);
+    }
+
+    /** Fields of a table write: the optional `version` is a lock token, not a column. */
+    private function tableData(array $data): array
+    {
+        unset($data['version']);
+
+        return $data;
     }
 
     /** A seating rule that was not met: 422 with the stable `code` the app reads and a localized message. */

@@ -14,7 +14,7 @@ class AssistantTaskSeeder extends Seeder
     /**
      * key => [event_type, phase, sort_order, start_months, late_months, prerequisites, detector, module_key, route,
      *         title_es, title_en, why_es, why_en].
-     * The `why` texts are drafts the owner reviews; they only use the markers {months} {guests} {done} {unlocks}.
+     * The `why` texts are drafts the owner reviews; they only use the markers {months} {guests} {done} {unlocks} (and {seated} {unseated} {total} for seating_chart).
      */
     public const CATALOG = [
         'budget_cap' => ['both', 'foundation', 10, 14, 10, [], 'budget_cap', 'budget', '/dashboard/budget',
@@ -94,7 +94,7 @@ class AssistantTaskSeeder extends Seeder
             'Hay {guests} invitados sin responder.', '{guests} guests haven\'t replied.'],
         'seating_chart' => ['both', 'final', 10, 1.5, 0.5, ['rsvp_follow_up'], 'seating', 'seating', '/dashboard/seating',
             'Organiza las mesas', 'Plan the seating',
-            'Con los confirmados ya puedes acomodar a todos.', 'With confirmed guests you can seat everyone.'],
+            '{seated} de {total} personas sentadas; faltan {unseated} por sentar.', '{seated} of {total} people seated; {unseated} still to seat.'],
         'final_headcount' => ['both', 'final', 20, 1, 0.25, ['rsvp_follow_up'], null, null, '/dashboard/guests',
             'Confirma el número final', 'Confirm the final headcount',
             'El salón y el banquete lo piden.', 'The venue and caterer need it.'],
