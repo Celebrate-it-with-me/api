@@ -102,7 +102,17 @@ it('GET seating of the scenario matches the golden mock (ignoring version and id
         return $body;
     };
     // Members of a table are listed by seat, the other lists by id: ids differ between databases, so compare as sets of names where ids decide the order.
-    $canon = fn (array $body, array $n, array $t) => scnSortKeys($strip(scnNormalize($body, $n, $t)));
+    // Menu ids are database ids: the mock and this database number them differently.
+    $menus = function (array $body) {
+        array_walk_recursive($body, function (&$value, $key) {
+            if ($key === 'menu_id') {
+                $value = $value === null ? null : 'menu';
+            }
+        });
+
+        return $body;
+    };
+    $canon = fn (array $body, array $n, array $t) => scnSortKeys($strip($menus(scnNormalize($body, $n, $t))));
 
     $expected = $canon($mock, $mockNames, $mockTables);
     $actual = $canon($response->json(), $names, $tables);
