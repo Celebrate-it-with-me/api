@@ -9,6 +9,7 @@
 
 use App\Http\Controllers\Admin\Health\HealthController;
 use App\Http\Controllers\Admin\System\MaintenanceController;
+use App\Http\Controllers\Admin\System\RequestDiagnosticsController;
 use App\Http\Controllers\Admin\System\SecurityController;
 use App\Http\Controllers\Admin\System\VersionController;
 use Illuminate\Support\Facades\Route;
@@ -38,3 +39,6 @@ Route::prefix('system')->group(function () {
     Route::get('security', [SecurityController::class, 'show'])->middleware('admin.can:admin.security.manage');
     Route::put('security', [SecurityController::class, 'update'])->middleware(['admin.can:admin.security.manage', 'admin.reauth']);
 });
+
+// What the API sees of the request (client IP, scheme, host, X-Forwarded-*) to verify TRUSTED_PROXIES. Superadmin only, a read: no re-authentication.
+Route::get('diagnostics/request', [RequestDiagnosticsController::class, 'show'])->middleware('admin.can:admin.security.manage');

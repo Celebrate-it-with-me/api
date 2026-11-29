@@ -34,6 +34,11 @@ class AppDoctor extends Command
             $this->info('No warnings.');
         }
 
+        // Notices are expected on staging (test Stripe key, fake WhatsApp): shown, never a failure, not even with --strict.
+        foreach (ProductionSafetyCheck::notices() as $notice) {
+            $this->line('<fg=cyan>NOTICE</> ' . $notice);
+        }
+
         if ($problems && app()->environment('production')) {
             return self::FAILURE;
         }
