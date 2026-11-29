@@ -10,7 +10,6 @@ use App\Models\Guest;
 use App\Models\Menu;
 use App\Models\MenuItem;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 
@@ -49,7 +48,6 @@ function updatePayload(Events $event, string $name = 'Nuevo nombre'): array
     ];
 }
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 describe('a stranger', function () {
     it('gets a 404 on every event route and changes nothing', function () {

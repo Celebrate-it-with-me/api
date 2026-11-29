@@ -10,7 +10,6 @@ use App\Models\Events;
 use App\Models\EventType;
 use App\Models\EventUserRole;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\EventPlanSeeder;
 use Database\Seeders\LaunchCouponSeeder;
 use Illuminate\Contracts\Cache\Lock;
@@ -21,7 +20,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function ownedEvent(string $role = 'owner'): array
 {

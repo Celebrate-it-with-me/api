@@ -9,7 +9,6 @@ use App\Models\Events;
 use App\Models\EventType;
 use App\Models\EventUserRole;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
@@ -19,7 +18,6 @@ use Tests\Support\FakeStripeHttp;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     config(['services.stripe.secret' => 'sk_test_dummy', 'services.stripe.automatic_tax' => false]);
     $this->stripe = new FakeStripeHttp;
     ApiRequestor::setHttpClient($this->stripe);

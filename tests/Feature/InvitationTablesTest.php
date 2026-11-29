@@ -7,12 +7,10 @@ use App\Models\Guest;
 use App\Models\Seating\Table;
 use App\Models\Seating\TableAssignment;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 const IT_URL = '/api/v1/app/invitation/xv-mesas/TBL123';
 

@@ -10,7 +10,6 @@ use App\Models\EventType;
 use App\Models\EventUserRole;
 use App\Models\Invoice;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Stripe\ApiRequestor;
@@ -19,7 +18,6 @@ use Tests\Support\FakeStripeHttp;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     config([
         'services.payments.gateway' => 'stripe', 'services.stripe.secret' => 'sk_test_dummy', 'services.stripe.webhook_secret' => 'whsec_adm',
     ]);

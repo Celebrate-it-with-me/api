@@ -8,7 +8,6 @@ use App\Models\SuggestedMusic;
 use App\Models\SuggestedMusicConfig;
 use App\Models\SuggestedMusicVote;
 use App\Providers\RouteServiceProvider;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Cache;
@@ -18,7 +17,6 @@ use Illuminate\Support\Facades\RateLimiter;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     RateLimiter::clear('x');
     Cache::flush();
     config(['services.spotify.client_id' => 'test-id', 'services.spotify.client_secret' => 'test-secret']);

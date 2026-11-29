@@ -4,7 +4,6 @@ use App\Http\Services\AppServices\EventModules;
 use App\Models\EventModuleOverride;
 use App\Models\EventPlan;
 use App\Models\Module;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\ModuleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +13,6 @@ require_once __DIR__ . '/CollaboratorsTest.php';
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function onPlan($event, string $slug): void
 {

@@ -4,13 +4,11 @@ use App\Http\Services\AppServices\SuggestedMusicExportService;
 use App\Models\Events;
 use App\Models\SuggestedMusic;
 use App\Support\CsvCells;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function evilSong(Events $event): void
 {

@@ -8,7 +8,6 @@ use App\Models\AdminTwoFactor;
 use App\Models\ImpersonationSession;
 use App\Models\User;
 use App\Support\AdminPermissions;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Cache;
@@ -26,7 +25,6 @@ const TI_REASON = 'Nueva persona de soporte';
 const TI_PASSWORD = 'a-very-long-password-123';
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     User::role(AdminPermissions::STAFF_ROLES)->get()->each(fn (User $u) => $u->syncRoles([]));
     Cache::forget(TwoFactorEnforcement::CACHE_KEY);
     config(['admin.require_two_factor_superadmin' => false, 'services.support.admin_url' => 'https://admin.quinvite.test']);

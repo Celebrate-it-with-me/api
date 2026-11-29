@@ -4,12 +4,21 @@ namespace Tests;
 
 use App\Models\User;
 use App\Support\AdminPermissions;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
 {
     use CreatesApplication;
+
+    /**
+     * Reference data (roles, plans, modules, templates...) is seeded once per process right after `migrate:fresh`, outside
+     * the per-test transaction, instead of once per test. Seeders are idempotent; tests only add on top of it.
+     */
+    protected bool $seed = true;
+
+    protected string $seeder = DatabaseSeeder::class;
 
     /**
      * The panel only accepts real tokens issued by its own login (client `admin`): a staff member acts through one by

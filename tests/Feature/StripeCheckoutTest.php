@@ -17,7 +17,6 @@ use App\Models\Invoice;
 use App\Models\PaymentEvent;
 use App\Models\User;
 use App\Support\ProductionSafetyCheck;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\LaunchCouponSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schedule;
@@ -30,7 +29,6 @@ uses(RefreshDatabase::class);
 const WHSEC = 'whsec_test_secret';
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     config([
         'services.payments.gateway' => 'stripe', 'services.stripe.secret' => 'sk_test_dummy', 'services.stripe.webhook_secret' => WHSEC,
         'services.stripe.automatic_tax' => false,

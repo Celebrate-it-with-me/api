@@ -7,7 +7,6 @@ use App\Models\EventType;
 use App\Models\EventUserRole;
 use App\Models\Guest;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +14,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 /** A published quinceañera on the premium plan, an owner, a main guest (AB1234) with two companions. */
 function feedEvent(string $slug = 'xv-de-valentina', string $guestCode = 'AB1234'): array

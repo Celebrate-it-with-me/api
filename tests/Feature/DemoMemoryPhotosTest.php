@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\SweetMemoriesImage;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\Demo\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -10,7 +9,6 @@ uses(RefreshDatabase::class);
 
 it('seeds sample party photos for the demo quince, with coherent years and small files', function () {
     Storage::fake('sweet-memories');
-    $this->seed(DatabaseSeeder::class);
     $this->seed(DemoSeeder::class);
 
     $images = SweetMemoriesImage::query()->orderBy('order')->get();

@@ -4,7 +4,6 @@ use App\Http\Kernel;
 use App\Http\Middleware\SetRequestLocale;
 use App\Models\User;
 use App\Models\UserPreference;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\App;
@@ -12,10 +11,6 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
 
 uses(RefreshDatabase::class);
-
-beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
-});
 
 function validationMessage(string $locale, array $data, array $rules): string
 {

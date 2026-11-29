@@ -19,7 +19,6 @@ use App\Models\UserPreference;
 use App\Models\WhatsApp\Message;
 use App\Support\AdminPermissions;
 use App\Support\Mail\MailRegistry;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\Demo\DemoSeeder;
 use Database\Seeders\InvitationTemplateSeeder;
 use Illuminate\Console\Scheduling\Schedule;
@@ -40,7 +39,6 @@ uses(RefreshDatabase::class);
 const ACC_PASSWORD = 'OriginalPass1';
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     Mail::fake();
     RateLimiter::clear('x');
 });

@@ -1,13 +1,11 @@
 <?php
 
 use App\Models\Events;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     // CSRF is skipped under the "testing" environment: force a real one so the middleware runs.
     app()->detectEnvironment(fn () => 'local');
 });

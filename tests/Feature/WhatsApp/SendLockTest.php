@@ -3,7 +3,6 @@
 use App\Http\Services\WhatsApp\FakeGateway;
 use App\Http\Services\WhatsApp\WhatsAppException;
 use App\Models\WhatsApp\Message;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -11,7 +10,6 @@ use Illuminate\Support\Facades\DB;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     config(['services.whatsapp.send_lock_wait' => 0]);
 });
 

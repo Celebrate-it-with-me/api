@@ -3,13 +3,11 @@
 use App\Http\Services\WhatsApp\DailyLimit;
 use App\Models\EventUserRole;
 use App\Models\WhatsApp\Message;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function dlMessage($event, $guest, ?string $queuedAt, string $type = 'template'): Message
 {

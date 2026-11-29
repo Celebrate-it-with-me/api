@@ -19,7 +19,6 @@ use App\Models\User;
 use App\Support\AdminPermissions;
 use App\Support\InvitationCache;
 use App\Support\ProductionSafetyCheck;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -40,7 +39,6 @@ const PKG = '/api/v1/admin/templates/packages';
 const PKG_CHECKLIST = ['accessibility' => true, 'contrast' => true, 'long_names' => true, 'no_photo' => true, 'sections_reordered' => true, 'performance' => true];
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     User::role(AdminPermissions::STAFF_ROLES)->get()->each(fn (User $u) => $u->syncRoles([]));
     Storage::fake('template-packages');
     Storage::fake('local');

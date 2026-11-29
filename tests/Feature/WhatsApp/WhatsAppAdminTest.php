@@ -9,7 +9,6 @@ use App\Models\WhatsApp\Message;
 use App\Models\WhatsApp\Template;
 use App\Support\AdminPermissions;
 use App\Support\WhatsApp\TemplateCatalog;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -17,7 +16,6 @@ use Illuminate\Support\Facades\Log;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     User::role(AdminPermissions::STAFF_ROLES)->get()->each(fn ($u) => $u->syncRoles([]));
     FakeGateway::reset();
     config(['services.whatsapp.driver' => 'fake']);

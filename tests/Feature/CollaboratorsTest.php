@@ -6,7 +6,6 @@ use App\Models\EventCollaborationInvite;
 use App\Models\Events;
 use App\Models\EventUserRole;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Mail;
@@ -15,7 +14,6 @@ require_once __DIR__ . '/EventAccessTest.php';
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function collabApi(Events $event, string $path = ''): string
 {

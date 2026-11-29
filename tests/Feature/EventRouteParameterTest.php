@@ -1,12 +1,10 @@
 <?php
 
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 // B1: an event id that is not a number must be a 404 (route not found), never a 500 from the bigint cast.
 it('answers 404 to a non-numeric event id on the organizer routes', function (string $path) {

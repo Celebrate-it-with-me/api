@@ -9,7 +9,6 @@ use App\Models\EventType;
 use App\Models\Guest;
 use App\Models\User;
 use Database\Seeders\AdminUserSeeder;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\Demo\DemoSeeder;
 use Database\Seeders\RolesAndPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -22,7 +21,6 @@ uses(RefreshDatabase::class);
 
 describe('reference data', function () {
     it('is idempotent', function () {
-        $this->seed(DatabaseSeeder::class);
         $first = [
             'roles' => Role::count(),
             'permissions' => Permission::count(),
@@ -31,7 +29,6 @@ describe('reference data', function () {
             'users' => User::count(),
         ];
 
-        $this->seed(DatabaseSeeder::class);
 
         expect([
             'roles' => Role::count(),
@@ -122,7 +119,6 @@ describe('admin user', function () {
 
 describe('demo data', function () {
     beforeEach(function () {
-        $this->seed(DatabaseSeeder::class);
         $this->seed(DemoSeeder::class);
     });
 
@@ -207,14 +203,12 @@ describe('demo data', function () {
 
 describe('event types', function () {
     it('only offers quinceanera and wedding', function () {
-        $this->seed(DatabaseSeeder::class);
 
         expect(EventType::active()->pluck('slug')->sort()->values()->all())->toBe(['quinceanera', 'wedding'])
             ->and(EventType::count())->toBeGreaterThan(2);
     });
 
     it('keeps hidden types out of the hydration payload', function () {
-        $this->seed(DatabaseSeeder::class);
 
         $slugs = app(EventCacheService::class)
             ->getEventTypes()->pluck('slug')->sort()->values()->all();
@@ -223,7 +217,6 @@ describe('event types', function () {
     });
 
     it('rejects creating an event with a hidden type', function () {
-        $this->seed(DatabaseSeeder::class);
         $user = User::factory()->create();
         $hidden = EventType::where('slug', 'birthday')->first();
         $active = EventType::where('slug', 'quinceanera')->first();

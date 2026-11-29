@@ -11,7 +11,6 @@ use App\Models\MenuItem;
 use App\Models\Seating\Table;
 use App\Models\Seating\TableAssignment;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Excel as ExcelWriter;
@@ -21,7 +20,6 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function scvEvent(): Events
 {

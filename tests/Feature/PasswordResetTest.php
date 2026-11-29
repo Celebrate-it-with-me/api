@@ -3,7 +3,6 @@
 use App\Jobs\SendPasswordResetLink;
 use App\Mail\ResetPasswordEmail;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -12,7 +11,6 @@ use Illuminate\Support\Facades\Queue;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 it('sends a reset email whose link is signed and points at the check route', function () {
     Mail::fake();

@@ -4,12 +4,10 @@ use App\Models\EventActivity;
 use App\Models\Events;
 use App\Models\EventType;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 it('shows the recent activity of an event the app just changed', function () {
     $owner = User::factory()->create();

@@ -12,7 +12,6 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use App\Models\UserLoginSession;
 use App\Support\AdminPermissions;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\InvitationTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +23,6 @@ uses(RefreshDatabase::class);
 const ADMIN_USERS = '/api/v1/admin/users';
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     User::role(AdminPermissions::STAFF_ROLES)->get()->each(fn (User $u) => $u->syncRoles([]));
 });
 

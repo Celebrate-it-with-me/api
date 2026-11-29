@@ -9,7 +9,6 @@ use App\Models\Events;
 use App\Models\EventType;
 use App\Models\Guest;
 use App\Providers\RouteServiceProvider;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -20,7 +19,6 @@ use Illuminate\Support\Str;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     config(['app.frontend_app.url' => 'https://app.quinvite.test']);
     Storage::fake('event-media');
 });

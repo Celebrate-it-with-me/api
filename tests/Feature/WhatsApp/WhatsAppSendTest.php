@@ -5,13 +5,11 @@ use App\Http\Services\WhatsApp\WhatsAppException;
 use App\Models\Guest;
 use App\Models\WhatsApp\Message;
 use App\Models\WhatsApp\Template;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 describe('authorization', function () {
     it('answers 404 to strangers, 403 to a locked module and 403 to a viewer who sends', function () {

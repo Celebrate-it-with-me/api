@@ -11,14 +11,12 @@ use App\Models\Guest;
 use App\Models\Seating\Table;
 use App\Models\Seating\TableAssignment;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 /** @return array{0: Events, 1: array<string, User>, 2: string} */
 function hxEvent(): array

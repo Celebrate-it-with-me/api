@@ -8,7 +8,6 @@ use App\Models\Guest;
 use App\Models\Timeline;
 use App\Models\User;
 use App\Support\PhoneNumber;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -17,7 +16,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function importEvent(string $status = 'draft'): array
 {

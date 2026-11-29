@@ -8,7 +8,6 @@ use App\Models\EventUserRole;
 use App\Models\Guest;
 use App\Models\Timeline;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\InvitationTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -19,7 +18,6 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     Storage::fake('public');
 });
 

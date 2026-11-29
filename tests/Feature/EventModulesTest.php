@@ -7,7 +7,6 @@ use App\Models\EventType;
 use App\Models\EventUserRole;
 use App\Models\Module;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\ModuleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +14,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function eventOnPlan(string $planSlug): array
 {

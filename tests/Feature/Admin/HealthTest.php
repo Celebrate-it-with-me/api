@@ -4,7 +4,6 @@ use App\Http\Services\Admin\Health\QueueStatus;
 use App\Http\Services\Admin\Health\Redactor;
 use App\Models\User;
 use App\Support\AdminPermissions;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +16,6 @@ const HEALTH_SECRET_EMAIL = 'invitada.secreta@example.com';
 const HEALTH_SECRET_TOKEN = '12|AbCdEf0123456789AbCdEf0123456789AbCdEf01';
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     User::role(AdminPermissions::STAFF_ROLES)->get()->each(fn (User $u) => $u->syncRoles([]));
 });
 

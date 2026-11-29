@@ -11,14 +11,12 @@ use App\Models\EventType;
 use App\Models\EventUserRole;
 use App\Models\User;
 use App\Providers\RouteServiceProvider;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function w27Owner(): array
 {

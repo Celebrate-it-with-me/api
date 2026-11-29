@@ -10,7 +10,6 @@ use App\Models\MenuItem;
 use App\Models\Seating\Table;
 use App\Models\Seating\TableAssignment;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -19,7 +18,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 /** [event, users, base url]. `premium` plans include Menu and Tables; `basic` locks them. */
 function exportEvent(string $plan = 'basic', string $locale = 'es'): array

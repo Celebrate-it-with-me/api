@@ -11,7 +11,6 @@ use App\Models\EventUserRole;
 use App\Models\Invoice;
 use App\Models\LaunchOffer;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\Demo\DemoSeeder;
 use Database\Seeders\LaunchCouponSeeder;
 use Database\Seeders\LaunchOfferSeeder;
@@ -26,7 +25,6 @@ uses(RefreshDatabase::class);
 const OFFER_WHSEC = 'whsec_test_secret';
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     config([
         'services.payments.gateway' => 'stripe', 'services.stripe.secret' => 'sk_test_dummy', 'services.stripe.webhook_secret' => OFFER_WHSEC,
         'services.stripe.automatic_tax' => false,

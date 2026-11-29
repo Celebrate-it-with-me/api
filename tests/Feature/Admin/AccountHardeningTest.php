@@ -11,7 +11,6 @@ use App\Models\Events;
 use App\Models\EventType;
 use App\Models\User;
 use App\Support\AdminPermissions;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
@@ -24,7 +23,6 @@ const HD_PW = 'old-password-123';
 const HD = '/api/v1/admin';
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     User::role(AdminPermissions::STAFF_ROLES)->get()->each(fn (User $u) => $u->syncRoles([]));
     Mail::fake();
     RateLimiter::clear('admin-reauth:1');

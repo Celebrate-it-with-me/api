@@ -4,7 +4,6 @@ use App\Models\Events;
 use App\Models\Guest;
 use App\Models\User;
 use App\Providers\RouteServiceProvider;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -14,7 +13,6 @@ use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 it('has no unnamed throttle that shares its counter with other routes', function () {
     foreach (Route::getRoutes() as $route) {

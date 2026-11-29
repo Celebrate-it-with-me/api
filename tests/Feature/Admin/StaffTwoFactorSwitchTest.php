@@ -5,7 +5,6 @@ use App\Models\AdminAuditLog;
 use App\Models\AdminTwoFactor;
 use App\Models\User;
 use App\Support\AdminPermissions;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +18,6 @@ const SF_URL = '/api/v1/admin/system/security';
 const SF_REASON = 'Política de seguridad del equipo';
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     User::role(AdminPermissions::STAFF_ROLES)->get()->each(fn (User $u) => $u->syncRoles([]));
     Cache::forget(TwoFactorEnforcement::CACHE_KEY);
     config(['admin.require_two_factor_superadmin' => false]);

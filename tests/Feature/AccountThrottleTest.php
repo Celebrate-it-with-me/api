@@ -3,7 +3,6 @@
 use App\Http\Services\AppServices\UserSettingsServices;
 use App\Mail\ResetPasswordEmail;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +13,6 @@ use Illuminate\Support\Facades\RateLimiter;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     RateLimiter::clear('x');
 });
 

@@ -6,7 +6,6 @@ use App\Models\EventType;
 use App\Models\EventUserRole;
 use App\Models\Guest;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
 use Spatie\Permission\Models\Role;
@@ -14,7 +13,6 @@ use Spatie\Permission\PermissionRegistrar;
 
 uses(RefreshDatabase::class);
 
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function rosterEvent(string $plan = 'basic', string $status = 'draft'): array
 {

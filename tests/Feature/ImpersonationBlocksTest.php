@@ -8,7 +8,6 @@ use App\Models\EventUserRole;
 use App\Models\User;
 use App\Support\AdminPermissions;
 use App\Support\ImpersonationRules;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Route;
@@ -19,7 +18,6 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     $this->withoutMiddleware(ThrottleRequests::class);
     Mail::fake();
 });

@@ -6,14 +6,12 @@ use App\Models\Guest;
 use App\Models\GuestRsvpLog;
 use App\Models\WhatsApp\Message;
 use App\Models\WhatsApp\Template;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     config(['services.whatsapp.app_secret' => 'app-secret', 'services.whatsapp.verify_token' => 'verify-me']);
 });
 
