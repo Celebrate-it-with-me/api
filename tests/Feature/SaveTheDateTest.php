@@ -14,7 +14,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 function stdEvent(string $status = 'draft', string $plan = 'basic'): array
 {
     $event = Events::factory()->create([

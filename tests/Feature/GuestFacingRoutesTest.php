@@ -9,7 +9,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-
 function publicEvent(string $status = 'published'): Events
 {
     return Events::factory()->create([

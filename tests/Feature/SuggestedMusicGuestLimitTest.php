@@ -12,7 +12,6 @@ use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
 
-
 function suggestAsGuest(Events $event, string $code, int $n): SuggestedMusic
 {
     $request = Request::create('/', 'POST', [

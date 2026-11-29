@@ -14,7 +14,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 /** A template message for a family. */
 function waMsg($event, Guest $g, string $status = 'sent', string $key = 'invitation', array $extra = []): Message
 {

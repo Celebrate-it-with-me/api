@@ -13,7 +13,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 /** An event on the given plan, with an owner. */
 function limitedEvent(string $plan = 'basic'): array
 {

@@ -8,7 +8,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 function dlMessage($event, $guest, ?string $queuedAt, string $type = 'template'): Message
 {
     return Message::create([

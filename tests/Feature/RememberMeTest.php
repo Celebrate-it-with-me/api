@@ -7,7 +7,6 @@ use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
 
-
 const RM_HEADERS = ['Origin' => 'http://dev.app.cwm.com', 'Referer' => 'http://dev.app.cwm.com/'];
 
 /** Signs in through the SPA flow and returns the cookies the browser would keep, by name. */

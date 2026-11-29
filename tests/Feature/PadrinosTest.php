@@ -13,7 +13,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 function padrinoEvent(string $plan = 'basic', array $extra = []): array
 {
     $event = Events::factory()->create(array_merge([

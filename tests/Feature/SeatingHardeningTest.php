@@ -17,7 +17,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 /** @return array{0: Events, 1: array<string, User>, 2: string} */
 function hxEvent(): array
 {

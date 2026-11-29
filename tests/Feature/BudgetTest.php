@@ -17,7 +17,6 @@ use Spatie\Permission\PermissionRegistrar;
 
 uses(RefreshDatabase::class);
 
-
 function budgetEvent(string $type = 'quinceanera', array $extra = []): array
 {
     $event = Events::factory()->draft()->create(array_merge([

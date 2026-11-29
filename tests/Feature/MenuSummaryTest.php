@@ -17,7 +17,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 /** Two menus; 6 guests: 3 chose menu A, 1 chose menu B, 2 chose nothing. */
 function summaryFixture(): array
 {

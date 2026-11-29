@@ -16,7 +16,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 function importEvent(string $status = 'draft'): array
 {
     $event = Events::factory()->create([

@@ -9,7 +9,6 @@ use PhpOffice\PhpSpreadsheet\IOFactory;
 
 uses(RefreshDatabase::class);
 
-
 function evilSong(Events $event): void
 {
     SuggestedMusic::create([

@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
-
 function commentsTablesMigration(): object
 {
     return require database_path('migrations/2027_06_20_000001_add_comments_and_tables_to_templates.php');

@@ -9,7 +9,6 @@ use Laravel\Socialite\Facades\Socialite;
 
 uses(RefreshDatabase::class);
 
-
 it('registers a new account with the appUser role and not the owner one', function () {
     $this->postJson('/api/v1/app/register', [
         'name' => 'Nueva Usuaria', 'email' => 'nueva@cwm.test', 'password' => 'Password123',

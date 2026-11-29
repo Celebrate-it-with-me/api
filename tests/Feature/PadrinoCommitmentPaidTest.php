@@ -11,7 +11,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 function paidSetup(): array
 {
     $event = Events::factory()->create([

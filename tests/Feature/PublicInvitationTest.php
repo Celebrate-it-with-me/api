@@ -10,9 +10,7 @@ use App\Models\GuestRsvpLog;
 use App\Models\InvitationTemplate;
 use App\Models\Rsvp;
 use App\Models\User;
-use Database\Seeders\EventPlanSeeder;
 use Database\Seeders\InvitationTemplateSeeder;
-use Database\Seeders\ModuleSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -24,10 +22,8 @@ const INVITATION_URL = '/api/v1/app/invitation';
 /** An invitation-ready event of the given type with a main guest and two companions. */
 function invitationFixture(string $typeSlug = 'quinceanera', array $event = []): array
 {
-    $type = EventType::factory()->create(['slug' => $typeSlug, 'name' => ucfirst($typeSlug)]);
-    test()->seed(InvitationTemplateSeeder::class);
+    $type = EventType::query()->firstOrCreate(['slug' => $typeSlug], ['name' => ucfirst($typeSlug)]);
     // The public RSVP is guarded by the `rsvp` module, so the event needs a plan that includes it.
-    test()->seed([EventPlanSeeder::class, ModuleSeeder::class]);
 
     $event = Events::factory()->create(array_merge([
         'event_type_id' => $type->id,

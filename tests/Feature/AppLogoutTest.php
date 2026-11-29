@@ -5,7 +5,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-
 const LO_HEADERS = ['Origin' => 'http://dev.app.cwm.com', 'Referer' => 'http://dev.app.cwm.com/'];
 
 it('closes a cookie session instead of failing with a 500 (S-07)', function () {

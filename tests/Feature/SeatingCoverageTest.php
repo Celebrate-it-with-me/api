@@ -20,7 +20,6 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
 uses(RefreshDatabase::class);
 
-
 function scvEvent(): Events
 {
     return Events::factory()->draft()->create([

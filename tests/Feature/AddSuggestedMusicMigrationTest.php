@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
-
 function suggestedMusicMigration(): object
 {
     return require database_path('migrations/2027_07_05_000001_add_suggested_music_to_templates.php');

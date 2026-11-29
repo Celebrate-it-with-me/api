@@ -14,7 +14,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 function homeEvent(): array
 {
     $event = Events::factory()->create([

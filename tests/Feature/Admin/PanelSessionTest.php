@@ -7,7 +7,6 @@ use PragmaRX\Google2FA\Google2FA;
 
 uses(RefreshDatabase::class);
 
-
 function psStaffWithTwoFactor(): User
 {
     $staff = User::factory()->create(['password' => 'OriginalPass1', 'email_verified_at' => now()]);

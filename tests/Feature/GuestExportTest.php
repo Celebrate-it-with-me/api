@@ -18,7 +18,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 /** [event, users, base url]. `premium` plans include Menu and Tables; `basic` locks them. */
 function exportEvent(string $plan = 'basic', string $locale = 'es'): array
 {

@@ -13,7 +13,6 @@ use Spatie\Permission\PermissionRegistrar;
 
 uses(RefreshDatabase::class);
 
-
 function rosterEvent(string $plan = 'basic', string $status = 'draft'): array
 {
     $event = Events::factory()->create([

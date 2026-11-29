@@ -12,7 +12,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 function menuEvent(): array
 {
     $event = Events::factory()->draft()->create([

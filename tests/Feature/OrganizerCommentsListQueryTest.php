@@ -14,7 +14,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 function listFixture(): array
 {
     $event = Events::factory()->create([

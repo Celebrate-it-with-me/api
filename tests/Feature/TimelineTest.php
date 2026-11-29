@@ -13,7 +13,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 function programEvent(string $type = 'quinceanera'): array
 {
     $event = Events::factory()->draft()->create([

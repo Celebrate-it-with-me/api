@@ -7,7 +7,6 @@ use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
-
 // ---------------------------------------------------------------- parties and summary
 
 it('derives the party from the main guest and ignores deleted guests', function () {

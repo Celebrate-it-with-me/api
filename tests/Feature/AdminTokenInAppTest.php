@@ -5,7 +5,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-
 function bearerToken(User $user, ?string $client): string
 {
     $token = $user->createToken('t');

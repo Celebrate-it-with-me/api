@@ -6,7 +6,6 @@ use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
-
 /** A 3-person party plus a lone guest and two tables (3 free seats, 1 free seat). */
 function asgSetup(): array
 {

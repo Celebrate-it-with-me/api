@@ -13,7 +13,6 @@ require_once __DIR__ . '/CollaboratorsTest.php';
 
 uses(RefreshDatabase::class);
 
-
 function onPlan($event, string $slug): void
 {
     $event->update(['event_plan_id' => EventPlan::where('slug', $slug)->value('id')]);

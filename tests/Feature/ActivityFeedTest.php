@@ -14,7 +14,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 /** A published quinceañera on the premium plan, an owner, a main guest (AB1234) with two companions. */
 function feedEvent(string $slug = 'xv-de-valentina', string $guestCode = 'AB1234'): array
 {

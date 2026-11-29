@@ -21,7 +21,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 function unverifiedUser(): User
 {
     return User::factory()->unverified()->create();

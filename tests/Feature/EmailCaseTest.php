@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\Log;
 
 uses(RefreshDatabase::class);
 
-
 it('stores the email in lowercase at sign-up', function () {
     $this->postJson('/api/v1/app/register', ['name' => 'Ana', 'email' => '  Ana@Example.COM ', 'password' => 'Password123'])->assertCreated();
 

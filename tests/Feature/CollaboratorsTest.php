@@ -14,7 +14,6 @@ require_once __DIR__ . '/EventAccessTest.php';
 
 uses(RefreshDatabase::class);
 
-
 function collabApi(Events $event, string $path = ''): string
 {
     return "/api/v1/app/event/{$event->id}/collaborators{$path}";

@@ -7,7 +7,6 @@ use Illuminate\Support\Facades\Schema;
 
 uses(RefreshDatabase::class);
 
-
 function migrationFile(string $name): object
 {
     return require base_path("database/migrations/$name.php");

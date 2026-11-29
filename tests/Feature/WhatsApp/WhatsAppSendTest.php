@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
 
-
 describe('authorization', function () {
     it('answers 404 to strangers, 403 to a locked module and 403 to a viewer who sends', function () {
         [$event, $u, $api] = waEvent();

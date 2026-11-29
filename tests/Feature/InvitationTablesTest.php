@@ -11,7 +11,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-
 const IT_URL = '/api/v1/app/invitation/xv-mesas/TBL123';
 
 /** @return array{0: Events, 1: Guest, 2: Guest, 3: Guest} event, main guest (code TBL123), two companions */

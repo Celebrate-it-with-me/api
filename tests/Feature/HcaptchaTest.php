@@ -6,7 +6,6 @@ use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
 
-
 it('has its own enabled flag, site key and secret (S-10)', function () {
     expect(config('services.hcaptcha'))->toHaveKeys(['enabled', 'site_key', 'secret'])
         ->and(config('services.hcaptcha.enabled'))->toBeFalse();

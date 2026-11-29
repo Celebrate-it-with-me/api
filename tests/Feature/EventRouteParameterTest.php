@@ -5,7 +5,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-
 // B1: an event id that is not a number must be a 404 (route not found), never a 500 from the bigint cast.
 it('answers 404 to a non-numeric event id on the organizer routes', function (string $path) {
     $this->actingAs(User::factory()->create())->getJson("/api/v1/app/event/abc/$path")->assertNotFound();

@@ -12,7 +12,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 /** A draft event with an owner, an editor and a viewer. */
 function lifecycleEvent(array $attributes = []): array
 {

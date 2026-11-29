@@ -14,7 +14,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 function eventOnPlan(string $planSlug): array
 {
     $owner = User::factory()->create();

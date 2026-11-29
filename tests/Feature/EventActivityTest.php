@@ -8,7 +8,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-
 it('shows the recent activity of an event the app just changed', function () {
     $owner = User::factory()->create();
     $created = $this->actingAs($owner)->postJson('/api/v1/app/event', [

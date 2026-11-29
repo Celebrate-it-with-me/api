@@ -12,9 +12,6 @@ use App\Models\EventType;
 use App\Models\Guest;
 use App\Models\Menu;
 use App\Models\MenuItem;
-use Database\Seeders\EventPlanSeeder;
-use Database\Seeders\InvitationTemplateSeeder;
-use Database\Seeders\ModuleSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
@@ -35,9 +32,7 @@ const MENU_URL = '/api/v1/app/invitation/xv-de-valentina/AB1234';
  */
 function menuFixture(string $plan = 'premium'): array
 {
-    $type = EventType::factory()->create(['slug' => 'quinceanera', 'name' => 'Quinceanera']);
-    test()->seed(InvitationTemplateSeeder::class);
-    test()->seed([EventPlanSeeder::class, ModuleSeeder::class]);
+    $type = EventType::query()->firstOrCreate(['slug' => 'quinceanera'], ['name' => 'Quinceanera']);
 
     $event = Events::factory()->create([
         'event_type_id' => $type->id,

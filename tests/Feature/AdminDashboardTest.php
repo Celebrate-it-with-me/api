@@ -13,7 +13,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 function customerEvent(string $email = 'ana@example.com', array $attrs = []): array
 {
     $owner = User::factory()->create(['email' => $email]);

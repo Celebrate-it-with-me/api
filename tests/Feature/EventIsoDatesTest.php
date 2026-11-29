@@ -10,7 +10,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 function isoEvent(array $attrs): array
 {
     $event = Events::factory()->create(array_merge([

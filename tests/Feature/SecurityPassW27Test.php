@@ -17,7 +17,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 function w27Owner(): array
 {
     $user = User::factory()->create();

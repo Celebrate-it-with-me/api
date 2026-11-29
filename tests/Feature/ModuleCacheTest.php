@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
-
 function cachedEvent(string $plan = 'basic'): Events
 {
     return Events::factory()->draft()->create([

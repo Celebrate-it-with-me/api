@@ -29,7 +29,6 @@ describe('reference data', function () {
             'users' => User::count(),
         ];
 
-
         expect([
             'roles' => Role::count(),
             'permissions' => Permission::count(),

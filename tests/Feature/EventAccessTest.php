@@ -48,7 +48,6 @@ function updatePayload(Events $event, string $name = 'Nuevo nombre'): array
     ];
 }
 
-
 describe('a stranger', function () {
     it('gets a 404 on every event route and changes nothing', function () {
         [$event, $m] = eventWithMembers();

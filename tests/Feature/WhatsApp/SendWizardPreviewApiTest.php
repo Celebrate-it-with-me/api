@@ -11,7 +11,6 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-
 /** A template message of a family (own helper: the file does not depend on the load order of the others). */
 function wpMsg($event, Guest $g, string $status = 'sent', string $key = 'invitation', array $extra = []): Message
 {

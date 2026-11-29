@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\Queue;
 
 uses(RefreshDatabase::class);
 
-
 it('sends a reset email whose link is signed and points at the check route', function () {
     Mail::fake();
     $user = User::factory()->create();

@@ -13,7 +13,6 @@ use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
 
-
 it('has no unnamed throttle that shares its counter with other routes', function () {
     foreach (Route::getRoutes() as $route) {
         foreach ($route->gatherMiddleware() as $middleware) {
