@@ -122,7 +122,7 @@ it('B1: clear-all and the table delete count only live guests, and clear-all als
     hxSeat($other, $b, '1');
     hxSilentDelete($ghost);
 
-    $this->actingAs($u['owner'])->deleteJson("$api/tables/{$table->id}")->assertOk()->assertJsonPath('meta.guests_unassigned', 1);
+    $this->actingAs($u['owner'])->deleteJson("$api/tables/{$table->id}?version=" . $this->actingAs($u['owner'])->getJson("$api/seating")->json('data.version'))->assertOk()->assertJsonPath('meta.guests_unassigned', 1);
     $this->actingAs($u['owner'])->deleteJson("$api/seating/clear-all")->assertOk()->assertJsonPath('meta.guests_unassigned', 1);
     expect(TableAssignment::withoutGlobalScopes()->count())->toBe(0);
 });

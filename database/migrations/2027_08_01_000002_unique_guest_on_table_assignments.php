@@ -23,7 +23,7 @@ return new class extends Migration
             ->delete();
 
         if (DB::getDriverName() === 'pgsql') {
-            DB::statement('create unique index concurrently if not exists ' . self::INDEX . ' on table_assignments (guest_id)');
+            DB::statement('create unique index' . $this->concurrently() . ' if not exists ' . self::INDEX . ' on table_assignments (guest_id)');
 
             return;
         }
@@ -34,11 +34,17 @@ return new class extends Migration
     public function down(): void
     {
         if (DB::getDriverName() === 'pgsql') {
-            DB::statement('drop index concurrently if exists ' . self::INDEX);
+            DB::statement('drop index' . $this->concurrently() . ' if exists ' . self::INDEX);
 
             return;
         }
 
         Schema::table('table_assignments', fn (Blueprint $table) => $table->dropUnique(self::INDEX));
+    }
+
+    /** CONCURRENTLY cannot run inside a transaction (the test suite wraps each test in one). */
+    private function concurrently(): string
+    {
+        return DB::transactionLevel() === 0 ? ' concurrently' : '';
     }
 };
