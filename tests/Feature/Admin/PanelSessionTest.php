@@ -2,13 +2,10 @@
 
 use App\Http\Services\Admin\Account\TwoFactorService;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PragmaRX\Google2FA\Google2FA;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function psStaffWithTwoFactor(): User
 {

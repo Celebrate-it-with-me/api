@@ -11,7 +11,6 @@ use App\Models\InvitationTemplateVersion;
 use App\Models\User;
 use App\Support\AdminPermissions;
 use App\Support\InvitationCache;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\InvitationTemplateSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -24,7 +23,6 @@ uses(RefreshDatabase::class);
 const TPL = '/api/v1/admin/templates';
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     User::role(AdminPermissions::STAFF_ROLES)->get()->each(fn (User $u) => $u->syncRoles([]));
 });
 

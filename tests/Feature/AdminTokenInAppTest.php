@@ -1,12 +1,9 @@
 <?php
 
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function bearerToken(User $user, ?string $client): string
 {

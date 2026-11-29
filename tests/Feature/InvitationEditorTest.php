@@ -15,7 +15,6 @@ use App\Models\InvitationTemplate;
 use App\Models\TemplatePackage;
 use App\Models\User;
 use App\Support\AdminPermissions;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -29,7 +28,6 @@ use Tests\Unit\TemplatePackage\PackageBuilder;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     User::role(AdminPermissions::STAFF_ROLES)->get()->each(fn (User $u) => $u->syncRoles([]));
     Storage::fake('template-packages');
     Storage::fake('local');

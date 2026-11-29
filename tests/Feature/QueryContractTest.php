@@ -8,7 +8,6 @@ use App\Models\Guest;
 use App\Models\Seating\Table;
 use App\Models\User;
 use Carbon\Carbon;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
@@ -22,7 +21,6 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     // The snapshots carry the public address: do not depend on the machine's APP_FRONT_URL.
     config(['app.frontend_app.url' => 'http://dev.app.cwm.com']);
 });

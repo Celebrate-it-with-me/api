@@ -5,14 +5,11 @@ use App\Models\Guest;
 use App\Models\User;
 use App\Models\WhatsApp\Message;
 use App\Models\WhatsApp\Template;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 /** A template message of a family (own helper: the file does not depend on the load order of the others). */
 function wpMsg($event, Guest $g, string $status = 'sent', string $key = 'invitation', array $extra = []): Message

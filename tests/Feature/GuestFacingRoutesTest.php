@@ -5,12 +5,9 @@ use App\Models\Events;
 use App\Models\EventType;
 use App\Models\Guest;
 use App\Models\SuggestedMusic;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function publicEvent(string $status = 'published'): Events
 {

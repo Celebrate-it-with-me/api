@@ -9,7 +9,6 @@ use App\Models\Guest;
 use App\Models\Menu;
 use App\Models\MenuItem;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Maatwebsite\Excel\Excel as ExcelWriter;
 use Maatwebsite\Excel\Facades\Excel;
@@ -17,8 +16,6 @@ use PhpOffice\PhpSpreadsheet\IOFactory;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 /** Two menus; 6 guests: 3 chose menu A, 1 chose menu B, 2 chose nothing. */
 function summaryFixture(): array

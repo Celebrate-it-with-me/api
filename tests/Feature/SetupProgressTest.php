@@ -4,7 +4,6 @@ use App\Http\Services\AppServices\EventModules;
 use App\Http\Services\AppServices\EventsServices;
 use App\Models\EventModuleOverride;
 use App\Models\Events;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\Demo\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -24,7 +23,6 @@ function suggestionNames(Events $event): array
 // Valentina then went 0.62 -> 0.54 when the demo stopped seeding suggested songs (b6d365a): suggested_music weighs 0.08 and
 // is no longer completed (and its "Add Music Suggestions" suggestion now shows).
 it('pins setup progress and suggestions of the demo events', function () {
-    $this->seed(DatabaseSeeder::class);
     $this->seed(DemoSeeder::class);
 
     $bySlug = fn (string $slug) => Events::where('custom_url_slug', $slug)->firstOrFail();
@@ -43,7 +41,6 @@ it('pins setup progress and suggestions of the demo events', function () {
 });
 
 it('counts a module in the setup progress only while it is active for the event', function () {
-    $this->seed(DatabaseSeeder::class);
     $this->seed(DemoSeeder::class);
 
     $wedding = Events::where('custom_url_slug', 'boda-camila-y-andres')->firstOrFail();

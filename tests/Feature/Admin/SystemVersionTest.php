@@ -2,7 +2,6 @@
 
 use App\Models\User;
 use App\Support\AdminPermissions;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -10,7 +9,6 @@ uses(RefreshDatabase::class);
 const VERSION_URL = '/api/v1/admin/system/version';
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     User::role(AdminPermissions::STAFF_ROLES)->get()->each(fn (User $u) => $u->syncRoles([]));
 });
 

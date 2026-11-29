@@ -7,7 +7,6 @@ use App\Models\ImpersonationSession;
 use App\Models\User;
 use App\Models\UserPreference;
 use App\Support\AdminPermissions;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +19,6 @@ const ACCT_PW = 'old-password-123';
 const ACCT = '/api/v1/admin/account';
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     User::role(AdminPermissions::STAFF_ROLES)->get()->each(fn (User $u) => $u->syncRoles([]));
     Mail::fake();
 });

@@ -4,13 +4,11 @@ use App\Models\EventPlan;
 use App\Models\Events;
 use App\Models\EventType;
 use App\Models\Guest;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     config(['app.frontend_app.url' => 'https://app.quinvite.test']);
 });
 

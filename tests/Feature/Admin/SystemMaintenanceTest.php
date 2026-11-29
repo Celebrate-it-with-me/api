@@ -3,7 +3,6 @@
 use App\Http\Services\Admin\System\MaintenanceMode;
 use App\Models\User;
 use App\Support\AdminPermissions;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +12,6 @@ uses(RefreshDatabase::class);
 const MAINT_URL = '/api/v1/admin/system/maintenance';
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     User::role(AdminPermissions::STAFF_ROLES)->get()->each(fn (User $u) => $u->syncRoles([]));
     Cache::forget(MaintenanceMode::CACHE_KEY);
 });

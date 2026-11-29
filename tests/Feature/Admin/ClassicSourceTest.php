@@ -15,7 +15,6 @@ use App\Models\InvitationTemplateVersion as Version;
 use App\Models\TemplatePackage;
 use App\Models\User;
 use App\Support\AdminPermissions;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
@@ -31,7 +30,6 @@ use Tests\Unit\TemplatePackage\PackageBuilder;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     Storage::fake('template-packages');
     Storage::fake('local');
     config(['invitation.engine' => 1]);

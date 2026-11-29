@@ -1,15 +1,12 @@
 <?php
 
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 it('stores the email in lowercase at sign-up', function () {
     $this->postJson('/api/v1/app/register', ['name' => 'Ana', 'email' => '  Ana@Example.COM ', 'password' => 'Password123'])->assertCreated();

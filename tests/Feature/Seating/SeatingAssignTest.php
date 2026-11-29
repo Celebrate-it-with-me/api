@@ -1,13 +1,10 @@
 <?php
 
 use App\Models\Seating\TableAssignment;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 /** A 3-person party plus a lone guest and two tables (3 free seats, 1 free seat). */
 function asgSetup(): array

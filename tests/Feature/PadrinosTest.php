@@ -7,14 +7,11 @@ use App\Models\EventUserRole;
 use App\Models\Guest;
 use App\Models\Padrino;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\InvitationTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function padrinoEvent(string $plan = 'basic', array $extra = []): array
 {

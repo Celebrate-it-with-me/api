@@ -8,13 +8,10 @@ use App\Models\Guest;
 use App\Models\Seating\Table;
 use App\Models\Seating\TableAssignment;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function seatingEvent(): array
 {

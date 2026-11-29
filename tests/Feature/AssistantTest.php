@@ -16,7 +16,6 @@ use App\Providers\RouteServiceProvider;
 use App\Support\AdminPermissions;
 use Carbon\CarbonImmutable;
 use Database\Seeders\AssistantTaskSeeder;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +25,6 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     $this->withoutMiddleware(ThrottleRequests::class);
 });
 

@@ -6,14 +6,11 @@ use App\Models\Events;
 use App\Models\EventType;
 use App\Models\Guest;
 use App\Models\SuggestedMusic;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function suggestAsGuest(Events $event, string $code, int $n): SuggestedMusic
 {

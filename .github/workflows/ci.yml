@@ -14,10 +14,36 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: Pint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, intl, pdo_pgsql, gd, zip, bcmath, exif, redis
+          coverage: none
+          tools: composer:v2
+      - name: Cache Composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: ./vendor/bin/pint --test
+
   test:
-    name: Pint and Pest
+    name: Pest (shard ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      # A failing shard must not hide the others' results.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
       postgres:
         image: postgres:17-alpine
@@ -26,16 +52,20 @@ jobs:
           POSTGRES_PASSWORD: password
           POSTGRES_DB: testing
         ports: ['5432:5432']
+        # Data in RAM: this database only lives for the job.
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=1g
           --health-cmd "pg_isready -U root -d testing"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DB_CONNECTION: pgsql
+      # phpunit.xml points DB_HOST at the local `cwm_pgsql_test` container without force: this value wins here.
       DB_HOST: 127.0.0.1
       DB_PORT: '5432'
       DB_DATABASE: testing
       DB_USERNAME: root
       DB_PASSWORD: password
+      PGPASSWORD: password
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -55,11 +85,22 @@ jobs:
         run: |
           cp .env.example .env
           php artisan key:generate --ansi
-      - name: Code style (Pint)
-        run: ./vendor/bin/pint --test
+      # A service container takes no server arguments, so the durability settings are changed once it is up
+      # (all three accept a reload). The database is disposable: a crash only loses a job that is lost anyway.
+      - name: Postgres without fsync
+        run: |
+          psql -h 127.0.0.1 -U root -d postgres \
+            -c "ALTER SYSTEM SET fsync = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "SELECT pg_reload_conf()"
       # Parallel: Laravel creates testing_test_1, testing_test_2 next to `testing`; POSTGRES_USER=root is a superuser, so it may.
-      - name: Tests (Pest, 2 processes)
-        run: php artisan test --parallel --processes=2
+      # Shards are time-balanced by tests/.pest/shards.json; refresh it when many tests change, with
+      # `taskset -c 0,1 php vendor/bin/pest --parallel --update-shards` (new files are still spread, just not balanced).
+      # No --processes here: Pest 4 passes it on to its own `--list-tests` call under --shard and crashes. Paratest then
+      # uses one process per runner core.
+      - name: Tests (Pest, one process per core)
+        run: php vendor/bin/pest --parallel --shard=${{ matrix.shard }}/3
 
   audit:
     name: Composer audit

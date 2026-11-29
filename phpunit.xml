@@ -33,6 +33,8 @@
         <env name="CACHE_DRIVER" value="array"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="pgsql"/>
+        <!-- Test-only Postgres (fsync off, RAM). Not forced: CI sets DB_HOST=127.0.0.1 in the workflow env and wins. -->
+        <env name="DB_HOST" value="cwm_pgsql_test"/>
         <env name="DB_DATABASE" value="testing"/>
         <env name="HCAPTCHA_ENABLED" value="false"/>
         <env name="MAIL_MAILER" value="array"/>

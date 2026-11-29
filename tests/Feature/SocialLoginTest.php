@@ -4,7 +4,6 @@ use App\Events\UserLoggedInEvent;
 use App\Events\UserRegistered;
 use App\Models\SocialAccount;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
@@ -17,7 +16,6 @@ use Laravel\Socialite\Two\User as SocialiteUser;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     config(['app.spa_url' => 'http://spa.test']);
     RateLimiter::clear('oauth');
 });

@@ -3,14 +3,11 @@
 use App\Http\Services\Auth\SocialAuthService;
 use App\Models\Events;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Laravel\Socialite\Facades\Socialite;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 it('registers a new account with the appUser role and not the owner one', function () {
     $this->postJson('/api/v1/app/register', [

@@ -11,7 +11,6 @@ use App\Support\Mail\MailPreviewRenderer;
 use App\Support\Mail\MailRegistry;
 use App\Support\Mail\MessageCatalog;
 use App\Support\Mail\MessageOverrides;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cache;
@@ -22,7 +21,6 @@ use Illuminate\Support\Facades\Schema;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     Mail::fake();
     User::role(AdminPermissions::STAFF_ROLES)->get()->each(fn (User $u) => $u->syncRoles([]));
 });

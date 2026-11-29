@@ -4,14 +4,12 @@ use App\Http\Services\EventComment\EventCommentService;
 use App\Models\EventComment;
 use App\Models\Events;
 use App\Models\Guest;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
 function pinnedFixture(): array
 {
-    test()->seed(DatabaseSeeder::class);
     $event = Events::factory()->published()->create();
     $guest = Guest::factory()->create(['event_id' => $event->id]);
     $make = fn (string $text, bool $pinned) => EventComment::create([

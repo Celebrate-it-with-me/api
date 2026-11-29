@@ -6,15 +6,12 @@ use App\Models\EventPlan;
 use App\Models\Events;
 use App\Models\EventType;
 use App\Models\Module;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function cachedEvent(string $plan = 'basic'): Events
 {

@@ -11,7 +11,6 @@ use App\Models\Module;
 use App\Models\SweetMemoriesImage;
 use App\Models\User;
 use App\Providers\RouteServiceProvider;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\ModuleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -22,7 +21,6 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     Storage::fake('public');
     Storage::fake('sweet-memories');
 });

@@ -10,7 +10,6 @@ use App\Models\Events;
 use App\Models\EventType;
 use App\Models\EventUserRole;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\EventPlanSeeder;
 use Database\Seeders\LaunchCouponSeeder;
 use Illuminate\Contracts\Cache\Lock;
@@ -20,8 +19,6 @@ use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function ownedEvent(string $role = 'owner'): array
 {
@@ -322,10 +319,13 @@ it('takes the checkout lock on every gateway and releases it afterwards (F-1)', 
     [$event, $owner] = ownedEvent();
     Coupon::create(['code' => 'GIFT', 'kind' => 'percent_off', 'value' => 100]);
 
+    // Resolve the owner's roles before the Cache facade is mocked: the permission registrar reads them through it.
+    $this->actingAs($owner);
+
     $lock = Mockery::mock(Lock::class);
     $lock->shouldReceive('block')->once()->with(10)->andReturn(true);
     $lock->shouldReceive('release')->once();
     Cache::shouldReceive('lock')->once()->with("checkout-event-{$event->id}", 30)->andReturn($lock);
 
-    $this->actingAs($owner)->postJson("/api/v1/app/event/{$event->id}/purchase/checkout", ['code' => 'GIFT'])->assertCreated();
+    $this->postJson("/api/v1/app/event/{$event->id}/purchase/checkout", ['code' => 'GIFT'])->assertCreated();
 });

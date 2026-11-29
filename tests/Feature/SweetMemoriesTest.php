@@ -6,7 +6,6 @@ use App\Models\EventType;
 use App\Models\EventUserRole;
 use App\Models\SweetMemoriesImage;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -15,7 +14,6 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     Storage::fake('sweet-memories');
 });
 

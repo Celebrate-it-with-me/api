@@ -6,14 +6,12 @@ use App\Models\EventPlan;
 use App\Models\Events;
 use App\Models\EventType;
 use App\Models\Guest;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     RateLimiter::clear('x');
 });
 

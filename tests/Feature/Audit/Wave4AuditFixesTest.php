@@ -14,7 +14,6 @@ use App\Models\User;
 use App\Models\WhatsApp\Message;
 use App\Models\WhatsApp\OptOut;
 use App\Models\WhatsApp\Template;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +27,6 @@ require_once __DIR__ . '/../EventAccessTest.php';
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     config(['services.whatsapp.app_secret' => 'app-secret', 'services.whatsapp.verify_token' => 'verify-me']);
 });
 

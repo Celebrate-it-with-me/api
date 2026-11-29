@@ -7,15 +7,12 @@ use App\Models\User;
 use App\Models\WhatsApp\Message;
 use App\Models\WhatsApp\OptOut;
 use App\Models\WhatsApp\Template;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 /** A template message for a family. */
 function waMsg($event, Guest $g, string $status = 'sent', string $key = 'invitation', array $extra = []): Message

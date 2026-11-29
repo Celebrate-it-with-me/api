@@ -151,6 +151,26 @@ services:
                 - '${DB_USERNAME:-cwm}'
             retries: 3
             timeout: 5s
+    # Postgres only for the test suite: no fsync, data in RAM. Never holds development data (that is cwm_pgsql).
+    cwm_pgsql_test:
+        image: 'postgres:17-alpine'
+        container_name: cwm_pgsql_test
+        hostname: cwm_pgsql_test
+        command: >
+            postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+            -c max_connections=100 -c shared_buffers=256MB
+        environment:
+            POSTGRES_DB: testing
+            POSTGRES_USER: root
+            POSTGRES_PASSWORD: password
+        tmpfs:
+            - /var/lib/postgresql/data:rw,size=1g
+        networks:
+            - sail
+        healthcheck:
+            test: [CMD, pg_isready, -q, -d, testing, -U, root]
+            retries: 3
+            timeout: 5s
     cwm_redis:
         image: 'redis:8-alpine'
         container_name: cwm_redis

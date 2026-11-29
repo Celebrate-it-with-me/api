@@ -10,7 +10,6 @@ use App\Models\SupportRequest;
 use App\Models\User;
 use App\Models\UserPreference;
 use App\Support\AdminPermissions;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
@@ -20,7 +19,6 @@ use Laravel\Sanctum\PersonalAccessToken;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     User::role(AdminPermissions::STAFF_ROLES)->get()->each(fn (User $u) => $u->syncRoles([]));
     Mail::fake();
 });

@@ -2,7 +2,6 @@
 
 use App\Models\User;
 use App\Support\AdminPermissions;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -15,14 +14,12 @@ function removeLegacyMigration(): object
 }
 
 it('no longer seeds or lists admin.legacy', function () {
-    $this->seed(DatabaseSeeder::class);
 
     expect(AdminPermissions::all())->not->toContain('admin.legacy')
         ->and(Permission::where('name', 'admin.legacy')->exists())->toBeFalse();
 });
 
 it('drops an existing admin.legacy permission and its assignments, and can be reverted', function () {
-    $this->seed(DatabaseSeeder::class);
     $permission = Permission::create(['name' => 'admin.legacy', 'guard_name' => 'web']);
     Role::findByName(AdminPermissions::SUPERADMIN, 'web')->givePermissionTo($permission);
     $user = User::factory()->create();

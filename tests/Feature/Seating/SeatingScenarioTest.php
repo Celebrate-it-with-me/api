@@ -4,7 +4,6 @@ use App\Models\Events;
 use App\Models\Guest;
 use App\Models\Seating\Table;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\Demo\DemoSeeder;
 use Database\Seeders\Demo\SeatingScenarioSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -12,7 +11,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->seed(DatabaseSeeder::class);
     $this->seed(DemoSeeder::class);
     $this->seed(SeatingScenarioSeeder::class);
     $this->event = Events::where('custom_url_slug', 'xv-de-valentina')->firstOrFail();

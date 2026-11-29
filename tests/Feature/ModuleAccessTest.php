@@ -11,7 +11,6 @@ use App\Models\Module;
 use App\Models\SuggestedMusic;
 use App\Models\SweetMemoriesImage;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -19,8 +18,6 @@ use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function accessEvent(string $planSlug, string $status = 'draft'): array
 {

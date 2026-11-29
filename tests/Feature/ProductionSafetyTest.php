@@ -6,7 +6,6 @@ use App\Http\Services\WhatsApp\WhatsAppService;
 use App\Models\User;
 use App\Support\ProductionSafetyCheck;
 use Database\Seeders\AdminUserSeeder;
-use Database\Seeders\RolesAndPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -45,7 +44,8 @@ it('also flags the WhatsApp fake driver, Meta without secrets and an empty state
 });
 
 it('does not create the well-known admin account outside local and testing', function () {
-    $this->seed(RolesAndPermissionSeeder::class);
+    // The suite seeds the local admin once per process; this test needs it absent to prove the guard.
+    User::where('email', AdminUserSeeder::LOCAL_EMAIL)->delete();
     config(['app.admin_user.email' => null, 'app.admin_user.password' => null]);
 
     $this->app['env'] = 'staging';

@@ -2,13 +2,10 @@
 
 use App\Http\Services\AppServices\Seating\SeatingBoard;
 use App\Models\Seating\TableAssignment;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 // ---------------------------------------------------------------- parties and summary
 

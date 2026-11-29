@@ -8,14 +8,11 @@ use App\Models\EventUserRole;
 use App\Models\Guest;
 use App\Models\SaveTheDate;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\InvitationTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 function stdEvent(string $status = 'draft', string $plan = 'basic'): array
 {

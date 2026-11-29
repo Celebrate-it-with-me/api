@@ -3,12 +3,9 @@
 use App\Models\Guest;
 use App\Models\Seating\Table;
 use App\Models\Seating\TableAssignment;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
-
-beforeEach(fn () => $this->seed(DatabaseSeeder::class));
 
 /** A party of three split over three tables, plus fillers. */
 function actSplit(array $capacities = [5, 5, 5]): array
