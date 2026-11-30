@@ -22,6 +22,9 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
+// A fixed clock, midday in New York: the suite must not depend on the hour it runs (CI ran near midnight in New York).
+beforeEach(fn () => $this->travelTo('2026-06-15 15:00:00'));
+
 /** A customer with one event; attributes override the factory. */
 function dxEvent(string $email = 'ana@example.com', array $attrs = [], string $name = 'Ana'): array
 {
@@ -293,6 +296,13 @@ describe('GET pending', function () {
 });
 
 describe('GET health/summary', function () {
+    // Hermetic: the live probes (Redis, Mailpit, storage) depend on the machine; every test starts from healthy ones.
+    beforeEach(function () {
+        $this->mock(Connections::class)->shouldReceive('report')->andReturn([
+            ['key' => 'database', 'status' => 'ok'], ['key' => 'redis', 'status' => 'ok'], ['key' => 'storage', 'status' => 'ok'], ['key' => 'mail', 'status' => 'unknown'],
+        ]);
+    });
+
     it('is for who may read the system health only', function () {
         $this->getJson('/api/v1/admin/health/summary')->assertUnauthorized();
         $this->actingAs(User::factory()->create())->getJson('/api/v1/admin/health/summary')->assertForbidden();
