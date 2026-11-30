@@ -3,7 +3,10 @@
 use App\Http\Controllers\Admin\AuditController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\InvitationController;
+use App\Http\Controllers\Admin\PendingController;
+use App\Http\Controllers\Admin\SearchController;
 use App\Http\Controllers\Admin\TeamController;
+use App\Http\Controllers\Admin\UpcomingEventsController;
 use App\Http\Controllers\AuthenticationController;
 use App\Http\Controllers\Payments\AdminPaymentController;
 use App\Http\Controllers\UserController;
@@ -22,6 +25,10 @@ Route::middleware(['auth:sanctum', 'admin'])->group(function () {
     // Staff (superadmin and support). What each role may do is in App\Support\AdminPermissions; every route says which permission it needs.
     Route::get('userInfo', [UserController::class, 'userInfo']);
     Route::get('dashboard', DashboardController::class)->middleware('admin.can:admin.dashboard.view');
+    Route::get('dashboard/upcoming', UpcomingEventsController::class)->middleware('admin.can:admin.events.view');
+    // Any staff member: each key (or group) is only there when she has the permission of the screen it points to.
+    Route::get('pending', PendingController::class);
+    Route::get('search', SearchController::class)->middleware('throttle:admin-search');
 
     Route::prefix('payments')->group(function () {
         Route::get('', [AdminPaymentController::class, 'index'])->middleware('admin.can:admin.purchases.manage');

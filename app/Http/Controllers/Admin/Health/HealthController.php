@@ -7,6 +7,7 @@ use App\Http\Services\Admin\AdminAudit;
 use App\Http\Services\Admin\Health\Connections;
 use App\Http\Services\Admin\Health\FailedJobActions;
 use App\Http\Services\Admin\Health\FailedJobs;
+use App\Http\Services\Admin\Health\HealthSummary;
 use App\Http\Services\Admin\Health\ModuleFlags;
 use App\Http\Services\Admin\Health\QueueStatus;
 use App\Http\Services\Admin\Health\RecentErrors;
@@ -41,6 +42,12 @@ class HealthController extends Controller
     public function connections(Connections $connections): JsonResponse
     {
         return response()->json(['items' => $connections->report()]);
+    }
+
+    /** One line per system, cached a minute (the dashboard footer). */
+    public function summary(HealthSummary $summary): JsonResponse
+    {
+        return response()->json(['data' => $summary->get()]);
     }
 
     public function modules(ModuleFlags $flags): JsonResponse

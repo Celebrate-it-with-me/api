@@ -21,6 +21,7 @@ Route::prefix('health')->group(function () {
         Route::get('errors', [HealthController::class, 'errors']);
         Route::get('connections', [HealthController::class, 'connections']);
         Route::get('modules', [HealthController::class, 'modules']);
+        Route::get('summary', [HealthController::class, 'summary']);
     });
 
     Route::middleware(['admin.can:admin.system.manage', 'admin.reauth'])->group(function () {
