@@ -14,7 +14,7 @@ class UpcomingEvents
     public const LIMIT = 8;
 
     /** A purchase that ended for these reasons is not a payment somebody is stuck on. */
-    private const NOT_A_REAL_ATTEMPT = ['expired', 'superseded'];
+    private const NOT_A_REAL_ATTEMPT = ['expired', 'superseded', 'cancelled'];
 
     public function build(bool $includeInternal, bool $withMoney): array
     {
@@ -49,16 +49,25 @@ class UpcomingEvents
         ];
     }
 
-    /** @return array<int, true> events whose latest purchase is open or was refused (not replaced or timed out) */
+    /**
+     * @return array<int, true> events with no paid purchase whose latest real attempt is open or was refused. Attempts that
+     *                          ended by being replaced, timing out or being given up are skipped, so they hide neither an earlier
+     *                          real failure nor a paid purchase.
+     */
     private function paymentPending(array $eventIds): array
     {
         if ($eventIds === []) {
             return [];
         }
-        $latest = EventPurchase::query()->whereIn('event_id', $eventIds)->orderBy('id')->get(['event_id', 'status', 'failure_code'])->keyBy('event_id');
+        $byEvent = EventPurchase::query()->whereIn('event_id', $eventIds)->orderBy('id')->get(['event_id', 'status', 'failure_code'])->groupBy('event_id');
 
-        return $latest->filter(fn ($p) => $p->status === 'pending'
-            || ($p->status === 'failed' && ! in_array($p->failure_code, self::NOT_A_REAL_ATTEMPT, true)))
-            ->map(fn () => true)->all();
+        return $byEvent->filter(function ($purchases) {
+            if ($purchases->contains('status', 'paid')) {
+                return false;
+            }
+            $real = $purchases->reject(fn ($p) => $p->status === 'failed' && in_array($p->failure_code, self::NOT_A_REAL_ATTEMPT, true))->last();
+
+            return $real && in_array($real->status, ['pending', 'failed'], true);
+        })->map(fn () => true)->all();
     }
 }

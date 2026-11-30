@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Services\Admin\Dashboard\DashboardScope;
 use App\Http\Services\Admin\Health\Connections;
 use App\Http\Services\Admin\Health\HealthSummary;
 use App\Http\Services\Admin\Health\QueueStatus;
@@ -113,6 +114,26 @@ describe('GET dashboard/upcoming', function () {
             ->and($items['Replaced']['status'])->toBe('draft')
             ->and($items['Rejected']['status'])->toBe('payment_pending');
         expect(array_keys($items['Pub']))->toBe(['id', 'name', 'startDate', 'timezone', 'plan', 'guests', 'answered', 'status']);
+    });
+
+    it('does not let a given-up attempt hide a real failure or a paid purchase', function () {
+        $mk = fn ($email, $name) => dxEvent($email, ['start_date' => '2026-06-17 10:00:00', 'event_name' => $name]);
+        [$a, $oa] = $mk('a@example.com', 'GaveUp');
+        dxPurchase($a, $oa, ['status' => 'failed', 'failure_code' => 'gateway_error']);
+        dxPurchase($a, $oa, ['status' => 'failed', 'failure_code' => 'cancelled']);
+        [$b, $ob] = $mk('b@example.com', 'Paid');
+        dxPurchase($b, $ob, ['status' => 'paid', 'paid_at' => now()]);
+        dxPurchase($b, $ob, ['status' => 'failed', 'failure_code' => 'payment_failed']);
+        [$c, $oc] = $mk('c@example.com', 'OnlyExpired');
+        dxPurchase($c, $oc, ['status' => 'failed', 'failure_code' => 'payment_failed']);
+        dxPurchase($c, $oc, ['status' => 'failed', 'failure_code' => 'expired']);
+        dxPurchase($c, $oc, ['status' => 'failed', 'failure_code' => 'superseded']);
+        [$d, $od] = $mk('d@example.com', 'Cancelled');
+        dxPurchase($d, $od, ['status' => 'failed', 'failure_code' => 'cancelled']);
+
+        $items = collect($this->actingAs(dxStaff())->getJson('/api/v1/admin/dashboard/upcoming')->json('data.items'))->pluck('status', 'name');
+
+        expect($items->all())->toBe(['GaveUp' => 'payment_pending', 'Paid' => 'draft', 'OnlyExpired' => 'payment_pending', 'Cancelled' => 'draft']);
     });
 
     it('does not tell support about payments', function () {
@@ -496,4 +517,8 @@ describe('userInfo', function () {
         app()->detectEnvironment(fn () => 'staging');
         $this->actingAs(dxStaff())->getJson('/api/v1/admin/userInfo')->assertJsonPath('data.environment', 'staging');
     });
+});
+
+it('has no start instant for an event without a date', function () {
+    expect(DashboardScope::startLocal(new Events))->toBeNull();
 });
