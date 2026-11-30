@@ -62,8 +62,9 @@ it('adds up revenue and refunds in the period', function () {
 
     $kpis = $this->actingAs(staff())->getJson('/api/v1/admin/dashboard?days=30')->json('data.kpis');
 
-    expect($kpis['paid'])->toMatchArray(['value' => 1, 'previous' => 1])
-        ->and($kpis['revenueCents']['value'])->toBe(7900)
+    // Gross by the day the money came in (D6): the later-refunded purchase still counts as paid and as revenue.
+    expect($kpis['paid'])->toMatchArray(['value' => 2, 'previous' => 1])
+        ->and($kpis['revenueCents']['value'])->toBe(12900)
         ->and($kpis['refundedCents']['value'])->toBe(5000);
 });
 
@@ -108,6 +109,7 @@ it('rejects a period it does not know', function () {
 });
 
 it('gives a value per day for the period and the one before, zeros included', function () {
+    $this->travelTo('2026-06-15 15:00:00'); // 11 am in New York, nowhere near a day boundary
     [$event, $owner] = customerEvent();
     $plan = EventPlan::where('slug', 'premium')->first();
     $base = ['event_id' => $event->id, 'user_id' => $owner->id, 'event_plan_id' => $plan->id, 'gateway' => 'manual', 'list_price_cents' => 9900, 'currency' => 'USD', 'status' => 'paid'];
@@ -116,7 +118,7 @@ it('gives a value per day for the period and the one before, zeros included', fu
 
     $series = $this->actingAs(staff())->getJson('/api/v1/admin/dashboard?days=7')->json('data.series');
 
-    expect($series['dates'])->toHaveCount(7)->and($series['dates'][6])->toBe(now()->toDateString())
+    expect($series['dates'])->toHaveCount(7)->and($series['dates'][6])->toBe('2026-06-15')
         ->and($series['metrics']['revenueCents']['current'])->toHaveCount(7)
         ->and($series['metrics']['revenueCents']['current'][4])->toBe(7900)      // two days ago
         ->and(array_sum($series['metrics']['revenueCents']['current']))->toBe(7900)
@@ -153,4 +155,143 @@ it('leaves the money numbers out for support and keeps them for who manages purc
         ->and($asSupport->json('data.kpis.paid.value'))->toBe(1)
         ->and($asSuper->json('data.kpis.revenueCents.value'))->toBe(7900)
         ->and($asSuper->json('data.series.metrics'))->toHaveKey('revenueCents');
+});
+
+/** A purchase of the given status, paid/refunded at the given UTC instants. */
+function dashPurchase(Events $event, User $owner, array $attrs): EventPurchase
+{
+    return EventPurchase::create($attrs + ['event_id' => $event->id, 'user_id' => $owner->id, 'event_plan_id' => EventPlan::where('slug', 'premium')->value('id'),
+        'gateway' => 'manual', 'list_price_cents' => 9900, 'amount_cents' => 7900, 'currency' => 'USD', 'status' => 'paid']);
+}
+
+it('counts the days in the admin zone: a payment at 9 pm in New York belongs to that day, not to the UTC one', function () {
+    $this->travelTo('2026-06-16 12:00:00'); // 8 am on the 16th in New York
+    [$event, $owner] = customerEvent();
+    dashPurchase($event, $owner, ['paid_at' => '2026-06-16 01:00:00']); // 9 pm on the 15th in New York
+    dashPurchase($event, $owner, ['paid_at' => '2026-06-16 04:30:00']); // 12:30 am on the 16th in New York
+
+    $data = $this->actingAs(staff())->getJson('/api/v1/admin/dashboard?days=7')->assertOk()->json('data');
+
+    expect($data['timezone'])->toBe('America/New_York')
+        ->and($data['series']['dates'][5])->toBe('2026-06-15')->and($data['series']['dates'][6])->toBe('2026-06-16')
+        ->and($data['series']['metrics']['paid']['current'][5])->toBe(1)
+        ->and($data['series']['metrics']['paid']['current'][6])->toBe(1)
+        ->and($data['kpis']['paid']['value'])->toBe(2);
+});
+
+it('makes every KPI equal the sum of its series, on the edges of both windows', function () {
+    $this->travelTo('2026-06-16 12:00:00');
+    // The 7-day window starts on the 10th at 00:00 in New York = 04:00 UTC; one second before is the previous window.
+    foreach (['2026-06-10 03:59:59', '2026-06-10 04:00:00', '2026-06-16 12:00:00', '2026-06-17 03:59:59', '2026-06-03 04:00:00'] as $i => $at) {
+        [$event, $owner] = customerEvent("edge{$i}@example.com", ['created_at' => $at, 'published_at' => $at, 'status' => 'published']);
+        User::whereKey($owner->id)->update(['created_at' => $at]);
+        dashPurchase($event, $owner, ['paid_at' => $at, 'amount_cents' => 1000 + $i]);
+        dashPurchase($event, $owner, ['status' => 'refunded', 'paid_at' => $at, 'refunded_at' => $at, 'amount_cents' => 500 + $i]);
+    }
+
+    $data = $this->actingAs(staff())->getJson('/api/v1/admin/dashboard?days=7')->assertOk()->json('data');
+
+    foreach ($data['kpis'] as $key => $kpi) {
+        expect($kpi['value'])->toBe(array_sum($data['series']['metrics'][$key]['current']), "$key current")
+            ->and($kpi['previous'])->toBe(array_sum($data['series']['metrics'][$key]['previous']), "$key previous");
+    }
+    expect($data['kpis']['signups']['value'])->toBe(3)->and($data['kpis']['signups']['previous'])->toBe(2)
+        ->and($data['kpis']['refundedCents']['value'])->toBe(501 + 502 + 503);
+});
+
+it('treats an unpublished event as a draft in the mix, the weeks and the funnel, but keeps its first publication in the KPI', function () {
+    $this->travelTo('2026-06-15 15:00:00');
+    [$event] = customerEvent('a@example.com', ['published_at' => '2026-06-14 10:00:00', 'status' => 'draft', 'start_date' => '2026-06-17 18:00:00']);
+
+    $data = $this->actingAs(staff())->getJson('/api/v1/admin/dashboard')->assertOk()->json('data');
+    $stage = collect($data['mix']['stage'])->pluck('count', 'key');
+    $funnel = collect($data['funnel'])->pluck('count', 'key');
+    $week = collect($data['upcomingWeeks'])->firstWhere('weekStart', '2026-06-15');
+
+    expect($stage['draft'])->toBe(1)->and($stage['invitation'])->toBe(0)
+        ->and($week)->toMatchArray(['published' => 0, 'draft' => 1])
+        ->and($funnel['published'])->toBe(0)
+        ->and($data['kpis']['published']['value'])->toBe(1);
+});
+
+it('counts a refunded purchase as paid in the funnel and as gross revenue, and the refund on its own line', function () {
+    [$event, $owner] = customerEvent();
+    dashPurchase($event, $owner, ['status' => 'refunded', 'paid_at' => now()->subDays(2), 'refunded_at' => now()->subDay(), 'amount_cents' => 4000]);
+
+    $data = $this->actingAs(staff())->getJson('/api/v1/admin/dashboard')->assertOk()->json('data');
+
+    expect(collect($data['funnel'])->pluck('count', 'key')['paid'])->toBe(1)
+        ->and($data['kpis']['revenueCents']['value'])->toBe(4000)->and($data['kpis']['refundedCents']['value'])->toBe(4000)
+        ->and(array_sum($data['series']['metrics']['refundedCents']['current']))->toBe(4000);
+});
+
+it('leaves archived events out of the usage numbers', function () {
+    $this->travelTo('2026-06-15 15:00:00');
+    [$live] = customerEvent('a@example.com', ['status' => 'published', 'published_at' => now(), 'start_date' => '2026-06-20 18:00:00']);
+    [$archived] = customerEvent('b@example.com', ['status' => 'archived', 'start_date' => '2026-06-20 18:00:00']);
+    Guest::factory()->count(2)->create(['event_id' => $live->id, 'rsvp_status' => 'attending']);
+    Guest::factory()->count(3)->create(['event_id' => $archived->id, 'rsvp_status' => 'attending']);
+
+    $usage = $this->actingAs(staff())->getJson('/api/v1/admin/dashboard')->assertOk()->json('data.usage');
+
+    expect($usage)->toMatchArray(['guests' => 2, 'attending' => 2, 'answered' => 2, 'liveEvents' => 1, 'upcoming' => 1]);
+});
+
+it('starts the eight weeks at the current one without counting the days already gone', function () {
+    $this->travelTo('2026-06-18 15:00:00'); // Thursday
+    customerEvent('a@example.com', ['start_date' => '2026-06-15 18:00:00']); // Monday, already past
+    customerEvent('b@example.com', ['start_date' => '2026-06-19 18:00:00']); // Friday
+    customerEvent('c@example.com', ['start_date' => '2026-06-18 20:00:00']); // today
+
+    $weeks = $this->actingAs(staff())->getJson('/api/v1/admin/dashboard')->assertOk()->json('data.upcomingWeeks');
+
+    expect($weeks[0]['weekStart'])->toBe('2026-06-15')->and($weeks[0]['draft'])->toBe(2)->and(collect($weeks)->sum('draft'))->toBe(2);
+});
+
+it('isolates a failing block: the others still answer and errors names it', function () {
+    [$event] = customerEvent();
+    Guest::factory()->create(['event_id' => $event->id]);
+    \Illuminate\Support\Facades\DB::statement('alter table guests rename to guests_gone'); // funnel, usage and attention read guests; the rest must not notice
+
+    $res = $this->actingAs(staff())->getJson('/api/v1/admin/dashboard')->assertOk();
+
+    expect($res->json('data.errors'))->toBe(['funnel' => 'block_failed', 'usage' => 'block_failed', 'attention' => 'block_failed'])
+        ->and($res->json('data.funnel'))->toBeNull()->and($res->json('data.usage'))->toBeNull()
+        ->and($res->json('data.kpis.eventsCreated.value'))->toBe(1)
+        ->and($res->json('data.mix.stage'))->toHaveCount(4)
+        ->and($res->json('data.series.dates'))->toHaveCount(30);
+});
+
+it('answers errors as an empty object when everything works', function () {
+    $this->actingAs(staff())->getJson('/api/v1/admin/dashboard')->assertOk()->assertJsonPath('data.errors', []);
+    expect($this->actingAs(staff())->get('/api/v1/admin/dashboard')->getContent())->toContain('"errors":{}');
+});
+
+it('does not grow its queries with the number of events and guests', function () {
+    $count = function () {
+        \Illuminate\Support\Facades\DB::flushQueryLog();
+        \Illuminate\Support\Facades\DB::enableQueryLog();
+        test()->actingAs(staff())->getJson('/api/v1/admin/dashboard')->assertOk();
+
+        return count(\Illuminate\Support\Facades\DB::getQueryLog());
+    };
+    $this->travelTo('2026-06-15 15:00:00');
+    customerEvent('a@example.com', ['start_date' => '2026-06-20 18:00:00']);
+    $admin = staff();
+    $this->actingAs($admin)->getJson('/api/v1/admin/dashboard'); // warm: roles and permissions cache
+    $few = $count();
+    foreach (range(1, 6) as $i) {
+        [$e] = customerEvent("n{$i}@example.com", ['start_date' => '2026-06-2' . $i . ' 18:00:00']);
+        Guest::factory()->count(3)->create(['event_id' => $e->id]);
+    }
+
+    expect($count())->toBe($few);
+});
+
+it('keeps the keys the current admin reads', function () {
+    $data = $this->actingAs(staff())->getJson('/api/v1/admin/dashboard')->assertOk()->json('data');
+
+    expect($data)->toHaveKeys(['days', 'includeInternal', 'generatedAt', 'kpis', 'series', 'funnel', 'mix', 'upcomingWeeks', 'usage', 'attention'])
+        ->and($data['kpis'])->toHaveKeys(['signups', 'eventsCreated', 'published', 'paid', 'revenueCents', 'refundedCents'])
+        ->and($data['series']['metrics'])->toHaveKeys(['signups', 'eventsCreated', 'published', 'paid', 'revenueCents', 'refundedCents']);
 });
