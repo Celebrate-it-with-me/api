@@ -522,3 +522,41 @@ describe('userInfo', function () {
 it('has no start instant for an event without a date', function () {
     expect(DashboardScope::startLocal(new Events))->toBeNull();
 });
+
+it('finds accented names whatever the case (Ñ, Á, É) in events, purchases and invoices', function () {
+    [$event, $owner] = dxEvent('nino@example.com', ['event_name' => 'FIESTA DE LA NIÑA ÁNGELA'], 'Ángela Peña');
+    dxPurchase($event, $owner, ['status' => 'paid', 'paid_at' => now()]);
+    $admin = dxStaff();
+
+    expect($this->actingAs($admin)->getJson('/api/v1/admin/events?search=' . urlencode('NIÑA'))->json('data'))->toHaveCount(1)
+        ->and($this->actingAs($admin)->getJson('/api/v1/admin/events?search=' . urlencode('niña ángela'))->json('data'))->toHaveCount(1)
+        ->and($this->actingAs($admin)->getJson('/api/v1/admin/search?q=' . urlencode('ÁNGELA'))->json('data.users'))->toHaveCount(1)
+        ->and($this->actingAs($admin)->getJson('/api/v1/admin/payments?search=' . urlencode('NIÑA'))->json('data'))->toHaveCount(1);
+});
+
+it('gives the search event date in the event zone, not as UTC', function () {
+    dxEvent('a@example.com', ['event_name' => 'Zona', 'start_date' => '2026-06-16 03:00:00', 'timezone' => 'Asia/Tokyo']);
+
+    $this->actingAs(dxStaff())->getJson('/api/v1/admin/search?q=zona')->assertOk()->assertJsonPath('data.events.0.startDate', '2026-06-16T03:00:00+09:00');
+});
+
+it('keeps stuck purchases out of the attention list for support', function () {
+    [$e, $o] = dxEvent('a@example.com', ['start_date' => '2030-01-01 10:00:00']);
+    $p = dxPurchase($e, $o, ['status' => 'pending']);
+    EventPurchase::whereKey($p->id)->toBase()->update(['created_at' => now()->subHours(3)]);
+
+    $types = fn ($user) => collect($this->actingAs($user)->getJson('/api/v1/admin/dashboard')->assertOk()->json('data.attention'))->pluck('type')->all();
+
+    expect($types(dxStaff('support')))->not->toContain('stuck_purchases')->and($types(dxStaff()))->toContain('stuck_purchases');
+});
+
+it('does not leak internals when upcoming fails with debug off', function () {
+    config(['app.debug' => false]);
+    dxEvent('a@example.com', ['start_date' => '2030-01-01 10:00:00']);
+    DB::statement('alter table event_purchases rename to event_purchases_gone');
+    $this->travelTo('2029-12-30 12:00:00');
+
+    $res = $this->actingAs(dxStaff())->getJson('/api/v1/admin/dashboard/upcoming');
+
+    expect($res->status())->toBe(500)->and($res->getContent())->not->toContain('event_purchases')->not->toContain('SQLSTATE')->not->toContain('vendor');
+});

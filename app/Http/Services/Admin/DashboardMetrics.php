@@ -42,7 +42,7 @@ class DashboardMetrics
             'mix' => $this->guard('mix', fn () => $this->mix()),
             'upcomingWeeks' => $this->guard('upcomingWeeks', fn () => $this->upcomingWeeks($now)),
             'usage' => $this->guard('usage', fn () => $this->usage($now)),
-            'attention' => $this->guard('attention', fn () => $this->attention($now)),
+            'attention' => $this->guard('attention', fn () => $this->attention($now, $withMoney)),
         ];
         $data['errors'] = (object) $this->errors;
 
@@ -233,7 +233,7 @@ class DashboardMetrics
     }
 
     /** Things somebody should look at today. Each has a total and up to five examples. Kept for the old screen; the new one uses GET pending. */
-    private function attention(CarbonImmutable $now): array
+    private function attention(CarbonImmutable $now, bool $withMoney): array
     {
         $items = [];
         $push = function (string $type, $query, callable $example) use (&$items) {
@@ -244,8 +244,11 @@ class DashboardMetrics
         };
         $event = fn ($e) => ['eventId' => $e->id, 'label' => $e->event_name];
 
-        $push('stuck_purchases', $this->scope->purchases()->whereIn('status', ['pending', 'failed'])->where('event_purchases.created_at', '<', $now->subHour()->utc())->with('event:id,event_name'),
-            fn ($p) => ['eventId' => $p->event_id, 'label' => $p->event?->event_name, 'status' => $p->status]);
+        // Stuck purchases are payments: support does not see them (D7).
+        if ($withMoney) {
+            $push('stuck_purchases', $this->scope->purchases()->whereIn('status', ['pending', 'failed'])->where('event_purchases.created_at', '<', $now->subHour()->utc())->with('event:id,event_name'),
+                fn ($p) => ['eventId' => $p->event_id, 'label' => $p->event?->event_name, 'status' => $p->status]);
+        }
 
         $freeId = app(PlanFeatures::class)->entryPlanId();
         $limit = (int) EventPlan::query()->whereKey($freeId)->value('max_guests');

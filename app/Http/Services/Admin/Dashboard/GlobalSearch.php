@@ -5,6 +5,7 @@ namespace App\Http\Services\Admin\Dashboard;
 use App\Http\Services\Admin\Events\EventDirectory;
 use App\Http\Services\Admin\Revenue\RevenueDirectory;
 use App\Http\Services\Admin\Users\AdminUserService;
+use App\Models\Events;
 use App\Models\User;
 
 /**
@@ -27,9 +28,13 @@ class GlobalSearch
                 ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'internal' => isset($internal[$u->id])])->values()->all();
         }
         if ($actor->can('admin.events.view')) {
-            $out['events'] = collect($this->events->list(['search' => $q, 'internal' => true, 'perPage' => self::PER_GROUP, 'page' => 1])['data'])
+            $rows = $this->events->list(['search' => $q, 'internal' => true, 'perPage' => self::PER_GROUP, 'page' => 1])['data'];
+            // The directory labels the wall clock as UTC; say it in the event's own zone, like dashboard/upcoming does.
+            $dates = Events::query()->whereIn('id', collect($rows)->pluck('id'))->get(['id', 'start_date', 'timezone'])->keyBy('id');
+            $out['events'] = collect($rows)
                 ->map(fn (array $e) => [
-                    'id' => $e['id'], 'name' => $e['name'], 'owner' => $e['owner']['name'] ?? null, 'startDate' => $e['startDate'], 'status' => $e['status'],
+                    'id' => $e['id'], 'name' => $e['name'], 'owner' => $e['owner']['name'] ?? null,
+                    'startDate' => isset($dates[$e['id']]) ? DashboardScope::startLocal($dates[$e['id']])?->toIso8601String() : null, 'status' => $e['status'],
                     'internal' => isset($e['owner']['id']) && isset($internal[$e['owner']['id']]),
                 ])->values()->all();
         }
