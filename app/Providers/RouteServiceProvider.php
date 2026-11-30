@@ -74,6 +74,8 @@ class RouteServiceProvider extends ServiceProvider
         'admin-template-package-upload' => [6, 1],
         'admin-template-package-install' => [10, 1],
         'admin-template-package-change' => [10, 1],
+        // The global search box of the admin: a query per keystroke pause, 30 a minute per person.
+        'admin-search' => [30, 1],
     ];
 
     /**
