@@ -208,7 +208,7 @@ class EventDirectory
     private function applyFilters(Builder $query, array $f): void
     {
         if (filled($f['search'] ?? null)) {
-            $like = '%' . strtolower(addcslashes($f['search'], '\\%_')) . '%';
+            $like = '%' . mb_strtolower(addcslashes($f['search'], '\\%_')) . '%';
             $query->where(function (Builder $q) use ($like) {
                 $q->whereRaw("lower(events.event_name) like ? escape '\\'", [$like])
                     ->orWhereRaw("lower(events.custom_url_slug) like ? escape '\\'", [$like])
