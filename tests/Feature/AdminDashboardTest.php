@@ -14,6 +14,9 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
+// A fixed clock, midday in New York: the suite must not depend on the hour it runs (CI ran near midnight in New York).
+beforeEach(fn () => $this->travelTo('2026-06-15 15:00:00'));
+
 function customerEvent(string $email = 'ana@example.com', array $attrs = []): array
 {
     $owner = User::factory()->create(['email' => $email]);
