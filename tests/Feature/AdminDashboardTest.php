@@ -9,6 +9,7 @@ use App\Models\EventUserRole;
 use App\Models\Guest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
@@ -251,7 +252,7 @@ it('starts the eight weeks at the current one without counting the days already 
 it('isolates a failing block: the others still answer and errors names it', function () {
     [$event] = customerEvent();
     Guest::factory()->create(['event_id' => $event->id]);
-    \Illuminate\Support\Facades\DB::statement('alter table guests rename to guests_gone'); // funnel, usage and attention read guests; the rest must not notice
+    DB::statement('alter table guests rename to guests_gone'); // funnel, usage and attention read guests; the rest must not notice
 
     $res = $this->actingAs(staff())->getJson('/api/v1/admin/dashboard')->assertOk();
 
@@ -269,11 +270,11 @@ it('answers errors as an empty object when everything works', function () {
 
 it('does not grow its queries with the number of events and guests', function () {
     $count = function () {
-        \Illuminate\Support\Facades\DB::flushQueryLog();
-        \Illuminate\Support\Facades\DB::enableQueryLog();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
         test()->actingAs(staff())->getJson('/api/v1/admin/dashboard')->assertOk();
 
-        return count(\Illuminate\Support\Facades\DB::getQueryLog());
+        return count(DB::getQueryLog());
     };
     $this->travelTo('2026-06-15 15:00:00');
     customerEvent('a@example.com', ['start_date' => '2026-06-20 18:00:00']);

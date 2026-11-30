@@ -115,7 +115,7 @@ class HealthSummary
     }
 
     /** The worst known status; `unknown` only wins when nothing else is known. */
-    private function overall(array $items): string
+    public function overall(array $items): string
     {
         $known = array_filter(array_column($items, 'status'), fn ($s) => isset(self::RANK[$s]));
         if ($known === []) {

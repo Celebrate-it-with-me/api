@@ -3,6 +3,7 @@
 namespace App\Http\Services\Admin\Dashboard;
 
 use App\Models\EventPurchase;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 
 /** The events about to happen (GET admin/dashboard/upcoming): the next seven days, nearest first, with how ready each one is. */
@@ -22,7 +23,7 @@ class UpcomingEvents
         $to = $now->addDays(self::DAYS);
 
         $all = $scope->startingBetween($now->utc(), $to->utc());
-        $page = $all->take(self::LIMIT)->load('eventPlan:id,slug,name');
+        $page = (new EloquentCollection($all->take(self::LIMIT)->all()))->load('eventPlan:id,slug,name');
         $ids = $page->pluck('id')->all();
 
         $guests = DB::table('guests')->whereIn('event_id', $ids)->whereNull('deleted_at')
