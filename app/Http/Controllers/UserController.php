@@ -49,6 +49,8 @@ class UserController extends Controller
                 'email' => $user->email,
                 'roles' => $user->getRoleNames()->intersect(AdminPermissions::STAFF_ROLES)->values(),
                 'permissions' => $user->getAllPermissions()->pluck('name')->filter(fn ($p) => str_starts_with($p, 'admin.'))->values(),
+                // local | testing | staging | production: the panel labels the non-production ones.
+                'environment' => app()->environment(),
                 'security' => [
                     'twoFactorEnabled' => $user->hasAdminTwoFactor(),
                     // The server requires it for her role and she has not enrolled: the panel sends her to set it up.

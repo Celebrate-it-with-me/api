@@ -16,7 +16,7 @@ class InvoiceDirectory
         $query = Invoice::query()->with(['event' => fn ($q) => $q->withTrashed()->select('id', 'event_name')])->withCount('creditNotes');
 
         if (filled($f['search'] ?? null)) {
-            $like = '%' . strtolower(addcslashes($f['search'], '\\%_')) . '%';
+            $like = '%' . mb_strtolower(addcslashes($f['search'], '\\%_')) . '%';
             $query->where(function (Builder $q) use ($like) {
                 $q->whereRaw("lower(invoices.number) like ? escape '\\'", [$like])
                     ->orWhereRaw("lower(invoices.recipient->>'name') like ? escape '\\'", [$like])

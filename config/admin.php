@@ -27,4 +27,7 @@ return [
 
     // How long the link of an invitation to the admin team lives, in hours (a resend renews it).
     'invitation_hours' => (int) env('ADMIN_INVITATION_HOURS', 72),
+
+    // The zone the admin dashboard counts its days in ("today", the 7/30/90-day windows, the weeks). Events keep their own zone.
+    'timezone' => env('ADMIN_TIMEZONE', 'America/New_York'),
 ];
