@@ -784,7 +784,10 @@ class HtmlAstBuilder
 
             return null;
         }
-        if (($spec['forbidQ'] ?? false) && ($this->containsBlock($el) || str_starts_with($tag, 'q-'))) {
+        // The one exception: the container of the background photo (its only block is `<q-section-image mode="bg">`), where the
+        // engine moves just the picture layer, never the container or a control.
+        $photoOnly = $name === 'data-parallax' && ! str_starts_with($tag, 'q-') && $this->blockNames($el) === ['section-image:bg'];
+        if (! $photoOnly && ($spec['forbidQ'] ?? false) && ($this->containsBlock($el) || str_starts_with($tag, 'q-'))) {
             $this->report->error($this->file, 'behavior_scope', "{$name} no puede envolver un bloque <q-*> (movería controles del sistema).", $line);
 
             return null;

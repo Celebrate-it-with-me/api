@@ -386,3 +386,19 @@ it('reads a veil only from CSS it can parse', function () {
         ->and(VeilCheck::declared('.pkg-ab{background:rgba(0,0,0,.4)}', ['pkg-a']))->toBeFalse()
         ->and(VeilCheck::declared('.pkg-a:hover{background:color-mix(in srgb,#000 40%,transparent)}', ['pkg-a']))->toBeTrue();
 });
+
+it('lets data-parallax sit on the container whose only block is the background photo', function () {
+    $ok = '<div class="pkg-wrap" data-parallax="soft"><q-section-image mode="bg"></q-section-image></div>';
+    $nested = '<div class="pkg-wrap" data-parallax="medium"><div class="pkg-in"><q-section-image mode="bg"></q-section-image></div></div>';
+
+    expect(PackageBuilder::errors(bgPackage($ok)))->toBe([])
+        ->and(PackageBuilder::errors(bgPackage($nested)))->toBe([])
+        // Any other case keeps failing.
+        ->and(PackageBuilder::errors(bgPackage(str_replace('mode="bg"', 'mode="flow"', $ok))))->toContain('behavior_scope')
+        ->and(PackageBuilder::errors(bgPackage(str_replace(' mode="bg"', '', $ok))))->toContain('behavior_scope')
+        ->and(PackageBuilder::errors(bgPackage('<div data-parallax="soft"><q-section-image mode="bg"></q-section-image><q-itinerary></q-itinerary></div>')))->toContain('behavior_scope')
+        ->and(PackageBuilder::errors(bgPackage('<div data-parallax="soft"><q-itinerary></q-itinerary></div>')))->toContain('behavior_scope')
+        ->and(PackageBuilder::errors(bgPackage('<div><q-section-image mode="bg" data-parallax="soft"></q-section-image></div>')))->not->toBe([])
+        // Still one motion per element.
+        ->and(PackageBuilder::errors(bgPackage('<div data-parallax="soft" data-reveal="fade"><q-section-image mode="bg"></q-section-image></div>')))->toContain('behavior_conflict');
+});
