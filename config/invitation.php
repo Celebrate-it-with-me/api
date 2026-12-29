@@ -51,6 +51,22 @@ return [
         'quality' => 82,
     ],
 
+    // The photo an organizer puts behind a section (docs/plans/section-photo-backgrounds-plan.md): at most `max_photos` per
+    // event; processed by a queued job into WebP (and AVIF when the runtime encodes it) at `widths`.
+    'zone' => [
+        'max_photos' => 4,
+        'widths' => [480, 960, 1440],
+        'quality' => 82,
+        'avif_quality' => 55,
+        // AVIF is made only when the runtime encodes it (detected at run time); ZONE_AVIF=false turns it off.
+        'avif' => env('ZONE_AVIF', true),
+        // Where the upload waits for the job. Private; on a PaaS with several instances and a separate worker it must be a
+        // shared disk (ZONE_ORIGINALS_DISK=r2_private). The original is deleted when the job ends, whatever the outcome.
+        'originals_disk' => env('ZONE_ORIGINALS_DISK', 'local'),
+        'originals_dir' => 'zone-originals',
+        'queue' => env('ZONE_PHOTO_QUEUE'),
+    ],
+
     'limits' => [
         'sections' => 20,
         'text' => 1000,

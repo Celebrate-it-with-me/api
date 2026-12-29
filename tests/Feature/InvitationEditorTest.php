@@ -3,7 +3,11 @@
 use App\Http\Services\Account\EventPurger;
 use App\Http\Services\AppServices\EventTemplateConfigValidator;
 use App\Http\Services\AppServices\Invitation\CoverPhoto;
+use App\Http\Services\AppServices\Invitation\ImageCapabilities;
+use App\Http\Services\AppServices\Invitation\SectionPhoto;
+use App\Http\Services\AppServices\Invitation\SectionPhotoProcessor;
 use App\Http\Services\AppServices\InvitationService;
+use App\Jobs\ProcessSectionPhoto;
 use App\Models\EventActivity;
 use App\Models\EventLocation;
 use App\Models\EventPlan;
@@ -17,11 +21,14 @@ use App\Models\User;
 use App\Support\AdminPermissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Intervention\Image\ImageManager;
 use Spatie\Permission\Models\Role;
 use Tests\Unit\TemplatePackage\PackageBuilder;
 
@@ -1130,18 +1137,25 @@ describe('wave 9 follow-up', function () {
 });
 
 describe('image zones', function () {
-    /** A free package with the cover photo plus an image zone in the closing (paid) and in locations (free), as a template would declare them. */
+    /** A package with the cover photo plus a photo behind six sections (the closing is paid, the rest free), as a template would declare them. */
     function zoneBuilder(string $slug = 'zonas', string $closingPlan = 'full'): PackageBuilder
     {
-        return edBuilder($slug, 'free')
+        $builder = edBuilder($slug, 'free')
             ->with('sections/locations.html', '<div class="pkg-loc"><q-section-image class="pkg-pic" aspect="16:10" fit="cover"></q-section-image><q-locations></q-locations></div>')
-            ->with('sections/closing.html', '<div class="pkg-closing"><q-section-image aspect="21:9"></q-section-image><h2>{{ section.title }}</h2></div>')
-            ->json('editable.json', function (array $e) use ($closingPlan) {
-                $e['fields'][] = ['id' => 'closing_image', 'type' => 'image', 'group' => 'cover', 'label' => ['es' => 'Foto del cierre', 'en' => 'Closing photo'], 'bind' => ['section' => 'closing', 'setting' => 'image', 'focus' => 'focus'], 'minWidth' => 600, 'aspect' => '21:9', 'plan' => $closingPlan, 'alt' => ['es' => 'Una pareja bailando', 'en' => 'A couple dancing']];
-                $e['fields'][] = ['id' => 'locations_image', 'type' => 'image', 'group' => 'cover', 'label' => ['es' => 'Foto del lugar', 'en' => 'Venue photo'], 'bind' => ['section' => 'locations', 'setting' => 'image', 'focus' => 'focus'], 'minWidth' => 600, 'aspect' => '16:10', 'plan' => 'free', 'alt' => ['es' => '', 'en' => '']];
+            ->with('sections/closing.html', '<div class="pkg-closing"><q-section-image aspect="21:9"></q-section-image><h2>{{ section.title }}</h2></div>');
+        foreach (['itinerary', 'dress_code', 'padrinos', 'countdown'] as $type) {
+            $builder->with("sections/{$type}.html", '<div class="pkg-' . $type . '"><q-section-image mode="bg" class="pkg-bgpic"></q-section-image><h2>{{ section.title }}</h2></div>');
+        }
 
-                return $e;
-            });
+        return $builder->json('editable.json', function (array $e) use ($closingPlan) {
+            $e['fields'][] = ['id' => 'closing_image', 'type' => 'image', 'group' => 'cover', 'label' => ['es' => 'Foto del cierre', 'en' => 'Closing photo'], 'bind' => ['section' => 'closing', 'setting' => 'image', 'focus' => 'focus'], 'minWidth' => 600, 'aspect' => '21:9', 'plan' => $closingPlan, 'alt' => ['es' => 'Una pareja bailando', 'en' => 'A couple dancing']];
+            $e['fields'][] = ['id' => 'locations_image', 'type' => 'image', 'group' => 'cover', 'label' => ['es' => 'Foto del lugar', 'en' => 'Venue photo'], 'bind' => ['section' => 'locations', 'setting' => 'image', 'focus' => 'focus'], 'minWidth' => 600, 'aspect' => '16:10', 'plan' => 'free', 'alt' => ['es' => '', 'en' => '']];
+            foreach (['itinerary', 'dress_code', 'padrinos', 'countdown'] as $type) {
+                $e['fields'][] = ['id' => "{$type}_image", 'type' => 'image', 'group' => 'cover', 'label' => ['es' => "Foto {$type}", 'en' => "Photo {$type}"], 'bind' => ['section' => $type, 'setting' => 'image', 'focus' => 'focus'], 'minWidth' => 600, 'plan' => 'free', 'alt' => ['es' => '', 'en' => '']];
+            }
+
+            return $e;
+        });
     }
 
     function zoneEvent(string $plan = 'premium', string $closingPlan = 'full'): array
@@ -1161,6 +1175,27 @@ describe('image zones', function () {
         return $test->actingAs($user)->post(edUrl($event, "fields/{$field}/image"), ['photo' => $upload] + $extra, ['Accept' => 'application/json']);
     }
 
+    function zoneSettings(Events $event, string $type): array
+    {
+        return collect($event->fresh()->template_config['sections'] ?? [])->firstWhere('type', $type)['settings'] ?? [];
+    }
+
+    /** The stored path of the photo of a section (the `upload:` prefix removed). */
+    function zonePath(Events $event, string $type): string
+    {
+        return substr(zoneSettings($event, $type)['image'], 7);
+    }
+
+    function zoneSolid(int $r, int $g, int $b, int $w = 900, int $h = 900): string
+    {
+        $im = imagecreatetruecolor($w, $h);
+        imagefill($im, 0, 0, imagecolorallocate($im, $r, $g, $b));
+        ob_start();
+        imagejpeg($im, null, 90);
+
+        return (string) ob_get_clean();
+    }
+
     /** The section of a public payload; fails loudly when it is not there, so a missing section never passes as "no image". */
     function zoneSection(array $payload, string $type): array
     {
@@ -1170,7 +1205,6 @@ describe('image zones', function () {
         return $section;
     }
 
-    /** Turns the closing and locations on for the event, keeping what its config holds. */
     function zoneEnable(Events $event): void
     {
         $config = $event->fresh()->template_config ?? [];
@@ -1182,27 +1216,125 @@ describe('image zones', function () {
         $event->update(['template_config' => $config]);
     }
 
-    it('stores the picture in the folder of its zone and serves it in the editor', function () {
+    /** Runs the jobs a faked queue kept, in the order they were dispatched. */
+    function zoneRunJobs(): void
+    {
+        foreach (Queue::pushedJobs() as $jobs) {
+            foreach ($jobs as $entry) {
+                $entry['job']->handle(app(SectionPhotoProcessor::class));
+            }
+        }
+    }
+
+    it('answers 202 at once with the section processing, and the job leaves the section ready', function () {
+        Queue::fake();
         [$event, $m] = zoneEvent();
 
-        $res = zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(1800, 900), ['focus' => '30% 60%'])->assertCreated();
+        $res = zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(1800, 900), ['focus' => '30% 60%', 'rights_accepted' => '1'])->assertStatus(202);
 
-        $data = $res->json('data');
-        expect($data)->toMatchArray(['width' => 1440, 'height' => 720, 'focus' => '30% 60%'])
-            ->and($data['url'])->toContain("images/event/{$event->id}/zone-closing/")->and($data['thumbUrl'])->toEndWith('-thumb.webp');
-        $settings = collect($event->fresh()->template_config['sections'])->firstWhere('type', 'closing')['settings'];
-        expect($settings['image'])->toStartWith("upload:images/event/{$event->id}/zone-closing/")->and($settings['focus'])->toBe('30% 60%');
-        $path = substr($settings['image'], 7);
+        $jobId = $res->json('data.jobId');
+        expect($res->json('data'))->toBe(['status' => 'processing', 'jobId' => $jobId, 'field' => 'closing_image', 'focus' => '30% 60%'])
+            ->and($jobId)->toMatch('/^[0-9a-z]{26}$/')
+            ->and(zoneSettings($event, 'closing'))->toBe(['imageJob' => ['id' => $jobId, 'status' => 'processing'], 'focus' => '30% 60%']);
+        expect(Storage::disk('event-media')->allFiles())->toBe([])
+            ->and(Storage::disk('local')->exists("zone-originals/{$event->id}/{$jobId}"))->toBeTrue();
+        Queue::assertPushed(ProcessSectionPhoto::class, fn ($job) => $job->eventId === $event->id && $job->section === 'closing' && $job->jobId === $jobId);
+
+        $status = $this->getJson(edUrl($event, 'fields/closing_image/image'))->assertOk()->json('data');
+        expect($status['status'])->toBe('processing')->and($status['value'])->toMatchArray(['status' => 'processing', 'url' => null, 'focus' => '30% 60%'])->and($status)->not->toHaveKey('code');
+        $field = collect($this->getJson(edUrl($event))->json('data.fields'))->firstWhere('id', 'closing_image');
+        expect($field['value']['status'])->toBe('processing')->and($field['isDefault'])->toBeFalse();
+
+        zoneRunJobs();
+
+        $settings = zoneSettings($event, 'closing');
+        expect($settings)->not->toHaveKey('imageJob')
+            ->and($settings['image'])->toStartWith("upload:images/event/{$event->id}/zone-closing/{$jobId}-1440x720")
+            ->and($settings['focus'])->toBe('30% 60%')
+            ->and($settings['imageMeta']['th'])->toMatch('/^[A-Za-z0-9+\/]{8,80}$/')
+            ->and($settings['imageMeta']['tone'])->toBeIn(['light', 'dark'])
+            ->and($settings['imageMeta']['lum'])->toBeInt()
+            ->and(Storage::disk('local')->exists("zone-originals/{$event->id}/{$jobId}"))->toBeFalse();
+        $status = $this->getJson(edUrl($event, 'fields/closing_image/image'))->assertOk()->json('data');
+        expect($status['status'])->toBe('ready')->and($status['value'])->toMatchArray(['status' => 'ready', 'width' => 1440, 'height' => 720, 'focus' => '30% 60%']);
+    });
+
+    it('makes WebP at 480, 960 and 1440 px, and AVIF only when the runtime encodes it', function () {
+        [$event, $m] = zoneEvent();
+
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(2000, 1000))->assertStatus(202);
+
+        $path = zonePath($event, 'closing');
+        $base = substr($path, 0, -5);
         $disk = Storage::disk('event-media');
-        // No share image: only the cover has one.
-        expect($disk->exists($path))->toBeTrue()->and($disk->exists(CoverPhoto::thumbPath($path)))->toBeTrue()->and($disk->exists(CoverPhoto::sharePath($path)))->toBeFalse();
+        $size = fn (string $file) => getimagesizefromstring($disk->get($file));
+        expect($size($path)[0])->toBe(1440)->and($size($path)['mime'])->toBe('image/webp')
+            ->and($size("{$base}-960.webp")[0])->toBe(960)
+            ->and($size("{$base}-thumb.webp")[0])->toBe(480);
+        $avif = ImageCapabilities::avif();
+        expect(zoneSettings($event, 'closing')['imageMeta']['avif'])->toBe($avif);
+        foreach (['.avif', '-960.avif', '-thumb.avif'] as $suffix) {
+            expect($disk->exists($base . $suffix))->toBe($avif);
+        }
+        expect($disk->allFiles())->toHaveCount($avif ? 6 : 3);
+    });
 
-        $fields = collect($this->getJson(edUrl($event))->json('data.fields'));
-        expect($fields->firstWhere('id', 'closing_image')['value'])->toMatchArray(['width' => 1440, 'height' => 720, 'focus' => '30% 60%'])
-            // Z3: the cover field no longer shows the zone's picture, nor the other way round.
-            ->and($fields->firstWhere('id', 'cover_photo')['value'])->toBeNull()
-            ->and($fields->firstWhere('id', 'locations_image')['value'])->toBeNull();
-        expect(EventActivity::where('event_id', $event->id)->where('type', 'invitation_image_uploaded')->first()->payload)->toBe(['field' => 'closing_image']);
+    it('goes on without AVIF when the runtime cannot make it', function () {
+        config(['invitation.zone.avif' => false]);
+        ImageCapabilities::forget();
+        [$event, $m] = zoneEvent();
+
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(1800, 900))->assertStatus(202);
+        zoneEnable($event);
+        $this->postJson("/api/v1/app/event/{$event->id}/publish")->assertOk();
+
+        expect(zoneSettings($event, 'closing')['imageMeta']['avif'])->toBeFalse()
+            ->and(collect(Storage::disk('event-media')->allFiles())->filter(fn ($f) => str_ends_with($f, '.avif')))->toBeEmpty();
+        $image = zoneSection($this->getJson('/api/v1/app/invitation/xv-de-valentina/ED1234')->json(), 'closing')['image'];
+        expect($image)->not->toHaveKey('srcsetAvif')->and($image['srcset'])->not->toBe([]);
+        ImageCapabilities::forget();
+    });
+
+    it('detects a runtime that does not encode AVIF', function () {
+        ImageCapabilities::forget();
+        $manager = Mockery::mock(ImageManager::class);
+        $manager->shouldReceive('createImage')->andThrow(new RuntimeException('no avif'));
+        app()->instance(ImageManager::class, $manager);
+
+        expect(ImageCapabilities::avif())->toBeFalse();
+        ImageCapabilities::forget();
+    });
+
+    it('keeps the sizes of a narrow picture: no upscaling, no duplicated entry', function () {
+        [$event, $m] = zoneEvent();
+
+        zoneUpload($this, $event, $m['owner'], 'locations_image', edJpeg(700, 900))->assertStatus(202);
+
+        $path = zonePath($event, 'locations');
+        expect($path)->toEndWith('-700x900.webp')
+            ->and(Storage::disk('event-media')->exists(substr($path, 0, -5) . '-960.webp'))->toBeFalse()
+            ->and(array_column(SectionPhoto::srcset($path), 'w'))->toBe([480, 700])
+            ->and(SectionPhoto::srcset('nonsense'))->toBe([]);
+    });
+
+    it('measures the tone in the band where the text goes', function () {
+        [$event, $m] = zoneEvent();
+
+        zoneUpload($this, $event, $m['owner'], 'locations_image', zoneSolid(250, 245, 240))->assertStatus(202);
+        zoneUpload($this, $event, $m['owner'], 'closing_image', zoneSolid(20, 25, 40))->assertStatus(202);
+        // Dark at the top and the bottom, light in the middle third: the middle decides.
+        $im = imagecreatetruecolor(900, 900);
+        imagefill($im, 0, 0, imagecolorallocate($im, 10, 10, 10));
+        imagefilledrectangle($im, 0, 300, 900, 600, imagecolorallocate($im, 245, 245, 245));
+        ob_start();
+        imagejpeg($im, null, 95);
+        zoneUpload($this, $event, $m['owner'], 'itinerary_image', (string) ob_get_clean())->assertStatus(202);
+
+        expect(zoneSettings($event, 'locations')['imageMeta'])->toMatchArray(['tone' => 'light'])
+            ->and(zoneSettings($event, 'locations')['imageMeta']['lum'])->toBeGreaterThan(90)
+            ->and(zoneSettings($event, 'closing')['imageMeta'])->toMatchArray(['tone' => 'dark'])
+            ->and(zoneSettings($event, 'closing')['imageMeta']['lum'])->toBeLessThan(15)
+            ->and(zoneSettings($event, 'itinerary')['imageMeta']['tone'])->toBe('light');
     });
 
     it('drops EXIF and GPS from a zone picture and applies the orientation', function () {
@@ -1210,23 +1342,24 @@ describe('image zones', function () {
         $source = edJpeg(900, 1200, 6, true);
         expect(@exif_read_data('data://image/jpeg;base64,' . base64_encode($source), 'GPS', true)['GPS'] ?? null)->not->toBeNull('the fixture must carry GPS');
 
-        $res = zoneUpload($this, $event, $m['owner'], 'locations_image', $source)->assertCreated();
+        zoneUpload($this, $event, $m['owner'], 'locations_image', $source)->assertStatus(202);
 
-        expect($res->json('data.width'))->toBe(1200)->and($res->json('data.height'))->toBe(900);
-        $bytes = Storage::disk('event-media')->get(substr(collect($event->fresh()->template_config['sections'])->firstWhere('type', 'locations')['settings']['image'], 7));
-        expect(str_contains($bytes, 'EXIF'))->toBeFalse()->and(str_contains($bytes, 'GPS'))->toBeFalse()->and(str_contains($bytes, 'Exif'))->toBeFalse()
-            ->and(substr($bytes, 8, 4))->toBe('WEBP');
-        // A trailer after the image does not survive either.
-        $trailer = edJpeg(900, 700) . 'SECRET-TRAILER-LAT-25.7617';
-        $other = zoneUpload($this, $event, $m['owner'], 'locations_image', $trailer)->assertCreated();
-        $bytes = Storage::disk('event-media')->get(substr(collect($event->fresh()->template_config['sections'])->firstWhere('type', 'locations')['settings']['image'], 7));
-        expect(str_contains($bytes, 'SECRET-TRAILER'))->toBeFalse()->and($other->json('data.width'))->toBe(900);
+        $path = zonePath($event, 'locations');
+        expect($path)->toEndWith('-1200x900.webp');
+        $disk = Storage::disk('event-media');
+        foreach (array_filter(CoverPhoto::allFiles($path), fn ($f) => $disk->exists($f)) as $file) {
+            $bytes = $disk->get($file);
+            expect(str_contains($bytes, 'EXIF') || str_contains($bytes, 'GPS') || str_contains($bytes, 'Exif'))->toBeFalse($file);
+        }
+        zoneUpload($this, $event, $m['owner'], 'locations_image', edJpeg(900, 700) . 'SECRET-TRAILER-LAT-25.7617')->assertStatus(202);
+        expect(str_contains($disk->get(zonePath($event, 'locations')), 'SECRET-TRAILER'))->toBeFalse();
     });
 
     it('answers the same code per kind of bad file as the cover and keeps the picture she had', function () {
         [$event, $m] = zoneEvent();
-        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertCreated();
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertStatus(202);
         $before = $event->fresh()->template_config;
+        $filesBefore = Storage::disk('event-media')->allFiles();
         $tooWide = (function () {
             $im = imagecreatetruecolor(8001, 10);
             ob_start();
@@ -1256,7 +1389,8 @@ describe('image zones', function () {
         }
         $this->actingAs($m['owner'])->post(edUrl($event, 'fields/closing_image/image'), [], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonPath('errors.photo.0', 'required');
         zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(), ['focus' => 'arriba'])->assertUnprocessable()->assertJsonPath('errors.focus.0', 'invalid_focus');
-        expect($event->fresh()->template_config)->toEqual($before)->and(Storage::disk('event-media')->allFiles())->toHaveCount(2);
+        expect($event->fresh()->template_config)->toEqual($before)->and(Storage::disk('event-media')->allFiles())->toBe($filesBefore)
+            ->and(Storage::disk('local')->allFiles())->toBe([]);
     });
 
     it('refuses a field that is unknown (404) or not a zone: the cover, a text, a color (409)', function () {
@@ -1266,40 +1400,46 @@ describe('image zones', function () {
         foreach (['cover_photo', 'cover_text', 'color_primary', 'ornaments'] as $id) {
             zoneUpload($this, $event, $m['owner'], $id, edJpeg())->assertConflict()->assertJson(['code' => 'package_no_image_field']);
             $this->deleteJson(edUrl($event, "fields/{$id}/image"))->assertConflict();
+            $this->getJson(edUrl($event, "fields/{$id}/image"))->assertConflict();
+            $this->patchJson(edUrl($event, "fields/{$id}/image"), ['veil' => 'soft'])->assertConflict();
         }
         $this->deleteJson(edUrl($event, 'fields/nope/image'))->assertNotFound();
-        expect(Storage::disk('event-media')->allFiles())->toBe([]);
+        $this->getJson(edUrl($event, 'fields/nope/image'))->assertNotFound();
+        expect(Storage::disk('event-media')->allFiles())->toBe([])->and(Storage::disk('local')->allFiles())->toBe([]);
     });
 
     it('asks for the full event on a paid zone and lets the free one through', function () {
         [$event, $m] = zoneEvent('basic');
 
         zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertForbidden()->assertJson(['code' => 'plan_required']);
-        zoneUpload($this, $event, $m['owner'], 'locations_image', edJpeg())->assertCreated();
-        expect(Storage::disk('event-media')->allFiles())->toHaveCount(2);
+        zoneUpload($this, $event, $m['owner'], 'locations_image', edJpeg())->assertStatus(202);
+        expect(Storage::disk('event-media')->allFiles())->not->toBe([])->and($event->fresh()->template_config['sections'])->toHaveCount(1);
     });
 
     it('is closed to a viewer, a stranger, an archived event and a guest, and limits uploads with the cover limiter', function () {
+        Queue::fake();
         [$event, $m] = zoneEvent();
 
         zoneUpload($this, $event, $m['viewer'], 'closing_image', edJpeg())->assertForbidden();
         zoneUpload($this, $event, $m['stranger'], 'closing_image', edJpeg())->assertNotFound();
         $this->actingAs($m['viewer'])->deleteJson(edUrl($event, 'fields/closing_image/image'))->assertForbidden();
+        $this->actingAs($m['viewer'])->patchJson(edUrl($event, 'fields/closing_image/image'), ['veil' => 'soft'])->assertForbidden();
+        $this->actingAs($m['viewer'])->deleteJson(edUrl($event, 'images/closing'))->assertForbidden();
         $this->actingAs($m['stranger'])->deleteJson(edUrl($event, 'fields/closing_image/image'))->assertNotFound();
+        $this->actingAs($m['stranger'])->getJson(edUrl($event, 'fields/closing_image/image'))->assertNotFound();
         auth()->forgetGuards();
         $this->post(edUrl($event, 'fields/closing_image/image'), [], ['Accept' => 'application/json'])->assertUnauthorized();
         $event->update(['status' => 'archived']);
         zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertUnprocessable()->assertJsonPath('errors.status.0', 'event_archived');
         $event->update(['status' => 'draft']);
-        $created = 0;
+        $accepted = 0;
         $limited = false;
         for ($i = 0; $i < 14 && ! $limited; $i++) {
             $res = zoneUpload($this, $event, $m['owner'], 'locations_image', edJpeg(700, 900));
             $limited = $res->status() === 429;
-            $created += $res->status() === 201 ? 1 : 0;
+            $accepted += $res->status() === 202 ? 1 : 0;
         }
-        // Ten a minute per user, counted with the cover: the cover endpoint is closed by the same counter.
-        expect($limited)->toBeTrue()->and($created)->toBeLessThan(10)->and($created)->toBeGreaterThan(4);
+        expect($limited)->toBeTrue()->and($accepted)->toBeLessThan(10)->and($accepted)->toBeGreaterThan(4);
         edUpload($this, $event, $m['owner'], edJpeg(700, 900))->assertTooManyRequests();
     });
 
@@ -1307,29 +1447,31 @@ describe('image zones', function () {
         [$mine, $m] = zoneEvent();
         [$theirs, $other] = edEvent(['template_id' => edTemplateId('zonas'), 'custom_url_slug' => 'otro-evento']);
         edPlan($theirs, 'premium');
-        zoneUpload($this, $theirs, $other['owner'], 'closing_image', edJpeg())->assertCreated();
-        $theirPath = substr(collect($theirs->fresh()->template_config['sections'])->firstWhere('type', 'closing')['settings']['image'], 7);
+        zoneUpload($this, $theirs, $other['owner'], 'closing_image', edJpeg())->assertStatus(202);
+        $theirPath = zonePath($theirs, 'closing');
 
-        // My owner on THEIR event: no access, nothing changes.
         zoneUpload($this, $theirs, $m['owner'], 'closing_image', edJpeg())->assertNotFound();
         $this->actingAs($m['owner'])->deleteJson(edUrl($theirs, 'fields/closing_image/image'))->assertNotFound();
+        $this->actingAs($m['owner'])->deleteJson(edUrl($theirs, 'images/closing'))->assertNotFound();
+        $this->actingAs($m['owner'])->patchJson(edUrl($theirs, 'fields/closing_image/image'), ['veil' => 'soft'])->assertNotFound();
+        $this->actingAs($m['owner'])->getJson(edUrl($theirs, 'fields/closing_image/image'))->assertNotFound();
         expect(Storage::disk('event-media')->exists($theirPath))->toBeTrue();
 
-        // A path of the other event written by hand is refused by the config validator, wherever it is put.
         $ulid = strtolower((string) Str::ulid());
         $package = new TemplatePackage(['editable' => ['fields' => [['id' => 'z', 'type' => 'image', 'bind' => ['section' => 'closing', 'setting' => 'image', 'focus' => 'focus'], 'plan' => 'free']]]]);
         $validator = new EventTemplateConfigValidator;
         $foreign = ['sections' => [['type' => 'closing', 'settings' => ['image' => "upload:images/event/{$theirs->id}/zone-closing/{$ulid}-700x900.webp"]]]];
         expect(fn () => $validator->validate($foreign, $package, true, $mine->id))->toThrow(ValidationException::class);
-        // The folder of one zone cannot be bound to another section, nor the cover's folder to a zone.
         foreach (["upload:images/event/{$mine->id}/zone-locations/{$ulid}-700x900.webp", "upload:images/event/{$mine->id}/cover/{$ulid}-700x900.webp"] as $value) {
             $c = ['sections' => [['type' => 'closing', 'settings' => ['image' => $value]]]];
             expect(fn () => $validator->validate($c, $package, true, $mine->id))->toThrow(ValidationException::class);
         }
         $own = ['sections' => [['type' => 'closing', 'settings' => ['image' => "upload:images/event/{$mine->id}/zone-closing/{$ulid}-700x900.webp"]]]];
         $validator->validate($own, $package, true, $mine->id);
-        // No folder outside the two zones.
-        foreach (['zone-rsvp', 'zone-dress_code', 'zone-', 'zones-closing', 'zone-closing/../cover'] as $folder) {
+        foreach (['zone-dress_code', 'zone-save_the_date', 'zone-itinerary'] as $folder) {
+            expect(CoverPhoto::pathFor("upload:images/event/{$mine->id}/{$folder}/{$ulid}-700x900.webp", $mine->id))->not->toBeNull();
+        }
+        foreach (['zone-rsvp', 'zone-gallery', 'zone-comments', 'zone-cover', 'zone-', 'zones-closing', 'zone-closing/../cover', 'zone-dress-code'] as $folder) {
             expect(CoverPhoto::pathFor("upload:images/event/{$mine->id}/{$folder}/{$ulid}-700x900.webp", $mine->id))->toBeNull();
         }
     });
@@ -1338,86 +1480,290 @@ describe('image zones', function () {
         [$event, $m] = zoneEvent();
         $this->actingAs($m['owner']);
 
-        // The picture comes only through the upload endpoint: the PATCH takes the focus and nothing else.
         $this->patchJson(edUrl($event), ['fields' => ['closing_image' => ['image' => 'upload:images/event/1/zone-closing/x.webp']]])->assertUnprocessable();
+        foreach (['imageMeta' => ['th' => 'AAAAAAAAAA', 'tone' => 'dark', 'lum' => 1, 'avif' => false], 'imageJob' => ['id' => str_repeat('a', 26), 'status' => 'processing'], 'veil' => 'soft'] as $key => $value) {
+            $this->patchJson(edUrl($event), ['fields' => ['closing_image' => [$key => $value]]])->assertUnprocessable();
+        }
         $this->patchJson(edUrl($event), ['fields' => ['closing_image' => ['focus' => '10% 20%']]])->assertOk();
-        expect(collect($event->fresh()->template_config['sections'])->firstWhere('type', 'closing')['settings'])->toBe(['focus' => '10% 20%']);
+        expect(zoneSettings($event, 'closing'))->toBe(['focus' => '10% 20%']);
     });
 
-    it('replaces the picture, deleting the old files only after the new one is saved, and removes it idempotently', function () {
-        [$event, $m] = zoneEvent();
-        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(), ['focus' => '10% 10%'])->assertCreated();
-        $first = substr(collect($event->fresh()->template_config['sections'])->firstWhere('type', 'closing')['settings']['image'], 7);
+    it('checks the shape of what the server stores next to a photo', function () {
+        $package = new TemplatePackage(['editable' => ['fields' => [['id' => 'z', 'type' => 'image', 'bind' => ['section' => 'closing', 'setting' => 'image', 'focus' => 'focus'], 'plan' => 'free']]]]);
+        $validator = new EventTemplateConfigValidator;
+        $valid = fn (array $settings, string $section = 'closing') => $validator->validate(['sections' => [['type' => $section, 'settings' => $settings]]], $package, true, 1);
+        $meta = ['th' => 'AAAAAAAAAA', 'tone' => 'dark', 'lum' => 10, 'avif' => true];
+        $job = ['id' => str_repeat('a', 26), 'status' => 'failed', 'code' => 'processing_failed'];
 
-        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(800, 1000))->assertCreated();
-        $second = substr(collect($event->fresh()->template_config['sections'])->firstWhere('type', 'closing')['settings']['image'], 7);
-        expect($second)->not->toBe($first)->and(Storage::disk('event-media')->exists($first))->toBeFalse()->and(Storage::disk('event-media')->allFiles())->toHaveCount(2);
+        $valid(['imageMeta' => $meta, 'imageJob' => $job, 'veil' => 'medium']);
+        foreach ([
+            ['imageMeta' => [...$meta, 'th' => '<script>']], ['imageMeta' => [...$meta, 'tone' => 'grey']], ['imageMeta' => [...$meta, 'lum' => 101]],
+            ['imageMeta' => [...$meta, 'avif' => 'yes']], ['imageMeta' => [...$meta, 'x' => 1]], ['imageMeta' => 'x'],
+            ['imageJob' => [...$job, 'id' => 'short']], ['imageJob' => [...$job, 'status' => 'ready']], ['imageJob' => [...$job, 'code' => 'Bad Code!']], ['imageJob' => [...$job, 'x' => 1]],
+            ['veil' => 'huge'],
+        ] as $bad) {
+            expect(fn () => $valid($bad))->toThrow(ValidationException::class);
+        }
+        // Not on a section without a photo field, nor on the cover.
+        expect(fn () => $valid(['veil' => 'soft'], 'rsvp'))->toThrow(ValidationException::class);
+        expect(fn () => $valid(['veil' => 'soft'], 'cover'))->toThrow(ValidationException::class);
+    });
+
+    it('replaces the picture, deleting the old files only once the new one is ready, and removes it idempotently', function () {
+        [$event, $m] = zoneEvent();
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(), ['focus' => '10% 10%'])->assertStatus(202);
+        $first = zonePath($event, 'closing');
+
+        Queue::fake();
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(800, 1000))->assertStatus(202);
+        expect(zonePath($event, 'closing'))->toBe($first)->and(Storage::disk('event-media')->exists($first))->toBeTrue()
+            ->and(zoneSettings($event, 'closing')['imageJob']['status'])->toBe('processing')
+            ->and(zoneSettings($event, 'closing'))->not->toHaveKey('focus');
+        zoneRunJobs();
+        $second = zonePath($event, 'closing');
+        $disk = Storage::disk('event-media');
+        expect($second)->not->toBe($first)->and($disk->exists($first))->toBeFalse()->and($disk->exists($second))->toBeTrue()
+            ->and(array_filter(CoverPhoto::allFiles($first), fn ($f) => $disk->exists($f)))->toBe([]);
 
         $this->actingAs($m['owner'])->deleteJson(edUrl($event, 'fields/closing_image/image'))->assertOk()->assertExactJson(['data' => null]);
         $this->deleteJson(edUrl($event, 'fields/closing_image/image'))->assertOk();
-        expect($event->fresh()->template_config)->toBeNull()->and(Storage::disk('event-media')->allFiles())->toBe([])
+        expect($event->fresh()->template_config)->toBeNull()->and($disk->allFiles())->toBe([])
             ->and(EventActivity::where('event_id', $event->id)->where('type', 'invitation_image_removed')->count())->toBe(1);
     });
 
     it('keeps the cover and the zones apart: removing one leaves the others', function () {
         [$event, $m] = zoneEvent();
         edUpload($this, $event, $m['owner'], edJpeg())->assertCreated();
-        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertCreated();
-        zoneUpload($this, $event, $m['owner'], 'locations_image', edJpeg())->assertCreated();
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertStatus(202);
+        zoneUpload($this, $event, $m['owner'], 'locations_image', edJpeg())->assertStatus(202);
+        $locations = zonePath($event, 'locations');
 
         $this->deleteJson(edUrl($event, 'fields/closing_image/image'))->assertOk();
         $this->deleteJson(edUrl($event, 'cover-photo'))->assertOk();
 
         $sections = collect($event->fresh()->template_config['sections']);
         expect($sections->pluck('type')->all())->toBe(['locations'])
-            ->and(Storage::disk('event-media')->allFiles())->toHaveCount(2);
+            ->and(Storage::disk('event-media')->exists($locations))->toBeTrue()
+            ->and(collect(Storage::disk('event-media')->allFiles())->every(fn ($f) => str_contains($f, '/zone-locations/')))->toBeTrue();
     });
 
     it('leaves nothing behind when the config grows too big', function () {
+        Queue::fake();
         [$event, $m] = zoneEvent();
         $event->update(['template_config' => ['sections' => [['type' => 'cover', 'title' => ['es' => str_repeat('a', 16300)]]]]]);
 
         zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertUnprocessable()->assertJsonPath('errors.fields.0', 'config_too_large');
 
-        expect(Storage::disk('event-media')->allFiles())->toBe([]);
+        expect(Storage::disk('event-media')->allFiles())->toBe([])->and(Storage::disk('local')->allFiles())->toBe([]);
+        Queue::assertNothingPushed();
+    });
+
+    it('leaves nothing behind when the queue cannot take the job', function () {
+        [$event, $m] = zoneEvent();
+        Bus::shouldReceive('dispatch')->andThrow(new RuntimeException('queue down'));
+        $this->withoutExceptionHandling();
+
+        expect(fn () => zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg()))->toThrow(RuntimeException::class);
+        expect(Storage::disk('local')->allFiles())->toBe([]);
+    });
+
+    it('allows four photos behind sections and refuses the fifth with zone_limit, without counting the cover', function () {
+        [$event, $m] = zoneEvent();
+        edUpload($this, $event, $m['owner'], edJpeg())->assertCreated();
+        foreach (['locations_image', 'itinerary_image', 'closing_image', 'padrinos_image'] as $field) {
+            zoneUpload($this, $event, $m['owner'], $field, edJpeg(700, 900))->assertStatus(202);
+        }
+        $before = $event->fresh()->template_config;
+        $files = Storage::disk('event-media')->allFiles();
+
+        zoneUpload($this, $event, $m['owner'], 'dress_code_image', edJpeg(700, 900))->assertStatus(422)
+            ->assertJsonPath('code', 'zone_limit')->assertJsonPath('errors.photo.0', 'zone_limit');
+        expect($event->fresh()->template_config)->toEqual($before)->and(Storage::disk('event-media')->allFiles())->toBe($files)
+            ->and(Storage::disk('local')->allFiles())->toBe([]);
+        expect($this->getJson(edUrl($event))->json('data.images'))->toBe(['max' => 4, 'used' => 4, 'orphans' => []]);
+
+        // Replacing one of the four is not a fifth.
+        zoneUpload($this, $event, $m['owner'], 'itinerary_image', edJpeg(800, 900))->assertStatus(202);
+        // Removing one makes room; the cover is still there and still free.
+        $this->deleteJson(edUrl($event, 'fields/padrinos_image/image'))->assertOk();
+        zoneUpload($this, $event, $m['owner'], 'dress_code_image', edJpeg(700, 900))->assertStatus(202);
+        expect($this->getJson(edUrl($event))->json('data.images.used'))->toBe(4);
+    });
+
+    it('counts a photo still being processed against the four', function () {
+        Queue::fake();
+        [$event, $m] = zoneEvent();
+        foreach (['locations_image', 'itinerary_image', 'closing_image', 'padrinos_image'] as $field) {
+            zoneUpload($this, $event, $m['owner'], $field, edJpeg(700, 900))->assertStatus(202);
+        }
+
+        zoneUpload($this, $event, $m['owner'], 'dress_code_image', edJpeg(700, 900))->assertStatus(422)->assertJsonPath('code', 'zone_limit');
+        expect(SectionPhoto::used($event->fresh()->template_config, $event->id))->toHaveCount(4);
+    });
+
+    it('fits four photos with their placeholders and the rest of the editing in the 16 KB of the config', function () {
+        [$event, $m] = zoneEvent();
+        foreach (['locations_image', 'itinerary_image', 'closing_image', 'padrinos_image'] as $field) {
+            zoneUpload($this, $event, $m['owner'], $field, edJpeg(1800, 1200), ['focus' => '100% 100%'])->assertStatus(202);
+            $this->patchJson(edUrl($event, "fields/{$field}/image"), ['veil' => 'strong'])->assertOk();
+        }
+        $config = $event->fresh()->template_config;
+
+        expect(strlen((string) json_encode($config)))->toBeLessThan(3000)->and(SectionPhoto::used($config, $event->id))->toHaveCount(4);
+        // The strict validation that runs on every PATCH accepts the whole stored config.
+        $this->patchJson(edUrl($event), ['fields' => ['closing_image' => ['focus' => '20% 20%']]])->assertOk();
+        $this->patchJson(edUrl($event), ['fields' => ['cover_text' => ['es' => 'Hola', 'en' => 'Hi']]])->assertOk();
+        expect(zoneSettings($event, 'closing'))->toMatchArray(['veil' => 'strong', 'focus' => '20% 20%'])->and(zoneSettings($event, 'closing'))->toHaveKey('imageMeta');
+    });
+
+    it('marks the section failed when the job cannot process the photo, and keeps the photo she had', function () {
+        [$event, $m] = zoneEvent();
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertStatus(202);
+        $before = zonePath($event, 'closing');
+
+        Queue::fake();
+        $res = zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(800, 1000))->assertStatus(202);
+        Storage::disk('local')->delete("zone-originals/{$event->id}/" . $res->json('data.jobId'));
+        zoneRunJobs();
+
+        expect(zoneSettings($event, 'closing')['imageJob'])->toBe(['id' => $res->json('data.jobId'), 'status' => 'failed', 'code' => 'processing_failed'])
+            ->and(zonePath($event, 'closing'))->toBe($before)->and(Storage::disk('event-media')->exists($before))->toBeTrue();
+        $status = $this->getJson(edUrl($event, 'fields/closing_image/image'))->assertOk()->json('data');
+        expect($status['status'])->toBe('failed')->and($status['code'])->toBe('processing_failed')
+            ->and($status['value'])->toMatchArray(['status' => 'failed', 'error' => 'processing_failed'])->and($status['value']['url'])->not->toBeNull();
+        zoneEnable($event);
+        $this->postJson("/api/v1/app/event/{$event->id}/publish")->assertOk();
+        expect(zoneSection($this->getJson('/api/v1/app/invitation/xv-de-valentina/ED1234')->json(), 'closing'))->toHaveKey('image');
+        // She can try again.
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(800, 1000))->assertStatus(202);
+        expect(zoneSettings($event, 'closing')['imageJob']['status'])->toBe('processing');
+    });
+
+    it('shows a failed section with no photo as failed, and the job reports a worker that died', function () {
+        Queue::fake();
+        [$event, $m] = zoneEvent();
+        $res = zoneUpload($this, $event, $m['owner'], 'locations_image', edJpeg())->assertStatus(202);
+        (new ProcessSectionPhoto($event->id, 'locations', $res->json('data.jobId')))->failed(new RuntimeException('killed'));
+
+        $field = collect($this->getJson(edUrl($event))->json('data.fields'))->firstWhere('id', 'locations_image');
+        expect($field['value'])->toMatchArray(['status' => 'failed', 'error' => 'processing_failed', 'url' => null])
+            ->and(Storage::disk('local')->allFiles())->toBe([]);
+        zoneEnable($event);
+        $this->postJson("/api/v1/app/event/{$event->id}/publish")->assertOk();
+        expect(zoneSection($this->getJson('/api/v1/app/invitation/xv-de-valentina/ED1234')->json(), 'locations'))->not->toHaveKey('image');
+    });
+
+    it('fails with config_too_large when the result no longer fits, and keeps what was there', function () {
+        Queue::fake();
+        [$event, $m] = zoneEvent();
+        $res = zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertStatus(202);
+        // The config grows while the job waits.
+        $config = $event->fresh()->template_config;
+        $config['sections'][] = ['type' => 'cover', 'title' => ['es' => str_repeat('a', 16200)]];
+        $event->update(['template_config' => $config]);
+
+        zoneRunJobs();
+
+        expect(zoneSettings($event, 'closing')['imageJob'])->toBe(['id' => $res->json('data.jobId'), 'status' => 'failed', 'code' => 'config_too_large'])
+            ->and(Storage::disk('event-media')->allFiles())->toBe([]);
+    });
+
+    it('lets only the current job write: a replaced or removed upload makes nothing', function () {
+        Queue::fake();
+        [$event, $m] = zoneEvent();
+        $first = zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(900, 700))->assertStatus(202)->json('data.jobId');
+        $second = zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(1000, 800))->assertStatus(202)->json('data.jobId');
+        expect(Storage::disk('local')->exists("zone-originals/{$event->id}/{$first}"))->toBeFalse();
+        $processor = app(SectionPhotoProcessor::class);
+
+        $processor->process($event->id, 'closing', $first);
+        expect(Storage::disk('event-media')->allFiles())->toBe([])->and(zoneSettings($event, 'closing')['imageJob']['id'])->toBe($second);
+
+        $processor->process($event->id, 'closing', $second);
+        expect(zonePath($event, 'closing'))->toContain($second);
+
+        $third = zoneUpload($this, $event, $m['owner'], 'locations_image', edJpeg())->assertStatus(202)->json('data.jobId');
+        $this->deleteJson(edUrl($event, 'fields/locations_image/image'))->assertOk();
+        $processor->process($event->id, 'locations', $third);
+        expect(collect(Storage::disk('event-media')->allFiles())->contains(fn ($f) => str_contains($f, '/zone-locations/')))->toBeFalse()
+            ->and(Storage::disk('local')->allFiles())->toBe([]);
+        $processor->process(999999, 'closing', strtolower((string) Str::ulid()));
+        $processor->fail(999999, 'closing', strtolower((string) Str::ulid()));
+    });
+
+    it('writes every file with a versioned name and an immutable cache header', function () {
+        Queue::fake();
+        [$event, $m] = zoneEvent();
+        $jobId = zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(1800, 900))->assertStatus(202)->json('data.jobId');
+        $puts = [];
+        $disk = Mockery::mock(\Illuminate\Contracts\Filesystem\Filesystem::class)->shouldIgnoreMissing();
+        $disk->shouldReceive('put')->andReturnUsing(function ($path, $contents, $options = []) use (&$puts) {
+            $puts[$path] = $options;
+
+            return true;
+        });
+        Storage::set('event-media', $disk);
+
+        zoneRunJobs();
+
+        expect(count($puts))->toBeGreaterThanOrEqual(3);
+        foreach ($puts as $path => $options) {
+            expect($path)->toContain("/zone-closing/{$jobId}-")->and($options['CacheControl'])->toBe('public, max-age=31536000, immutable')->and($options['visibility'])->toBe('public');
+        }
     });
 
     it('carries section.image in the public invitation only when the template declares the zone and the plan allows it', function () {
         [$event, $m] = zoneEvent();
-        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(1800, 900), ['focus' => '30% 60%'])->assertCreated();
-        zoneUpload($this, $event, $m['owner'], 'locations_image', edJpeg(1200, 800))->assertCreated();
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(1800, 900), ['focus' => '30% 60%'])->assertStatus(202);
+        $this->patchJson(edUrl($event, 'fields/closing_image/image'), ['veil' => 'medium'])->assertOk();
+        zoneUpload($this, $event, $m['owner'], 'locations_image', edJpeg(1200, 800))->assertStatus(202);
         zoneEnable($event);
         $this->postJson("/api/v1/app/event/{$event->id}/publish")->assertOk();
 
         $payload = $this->getJson('/api/v1/app/invitation/xv-de-valentina/ED1234')->assertOk()->json();
         $closing = zoneSection($payload, 'closing');
-        expect($closing['image'])->toMatchArray(['width' => 1440, 'height' => 720, 'focus' => '30% 60%', 'alt' => 'Una pareja bailando'])
+        $avif = ImageCapabilities::avif();
+        expect($closing['image'])->toMatchArray(['width' => 1440, 'height' => 720, 'focus' => '30% 60%', 'veil' => 'medium', 'alt' => 'Una pareja bailando'])
             ->and($closing['image']['url'])->toContain("images/event/{$event->id}/zone-closing/")
-            ->and(array_keys($closing['image']))->toBe(['url', 'thumbUrl', 'width', 'height', 'focus', 'alt'])
-            // The path of the file never travels in a setting.
-            ->and(json_encode($payload))->not->toContain('upload:')
+            ->and($closing['image']['thumbUrl'])->toEndWith('-thumb.webp')
+            ->and(array_keys($closing['image']))->toBe([...['url', 'thumbUrl', 'srcset'], ...($avif ? ['srcsetAvif'] : []), ...['thumbhash', 'tone', 'luminance', 'width', 'height', 'focus', 'veil', 'alt']])
+            ->and(array_column($closing['image']['srcset'], 'w'))->toBe([480, 960, 1440])
+            ->and($closing['image']['srcset'][0]['url'])->toEndWith('-thumb.webp')->and($closing['image']['srcset'][1]['url'])->toEndWith('-960.webp')->and($closing['image']['srcset'][2]['url'])->toBe($closing['image']['url'])
+            ->and($closing['image']['thumbhash'])->toMatch('/^[A-Za-z0-9+\/]{8,80}$/')->and($closing['image']['tone'])->toBeIn(['light', 'dark'])
+            ->and(json_encode($payload))->not->toContain('upload:')->and(json_encode($payload))->not->toContain('imageJob')->and(json_encode($payload))->not->toContain('imageMeta')
             ->and(zoneSection($payload, 'cover')['data']['image'])->toBeNull()
             ->and(zoneSection($payload, 'rsvp'))->not->toHaveKey('image');
+        if ($avif) {
+            expect(array_column($closing['image']['srcsetAvif'], 'w'))->toBe([480, 960, 1440])->and($closing['image']['srcsetAvif'][2]['url'])->toEndWith('.avif');
+        }
         $locations = zoneSection($payload, 'locations');
-        expect($locations['image']['alt'])->toBe('')->and($locations['image']['focus'])->toBeNull();
+        expect($locations['image']['alt'])->toBe('')->and($locations['image']['focus'])->toBeNull()->and($locations['image']['veil'])->toBeNull()
+            ->and(array_column($locations['image']['srcset'], 'w'))->toBe([480, 960, 1200]);
 
-        // English reads the English text.
         expect(zoneSection($this->getJson('/api/v1/app/invitation/xv-de-valentina/ED1234?lang=en')->json(), 'closing')['image']['alt'])->toBe('A couple dancing');
+    });
+
+    it('does not publish a photo that is still being processed', function () {
+        Queue::fake();
+        [$event, $m] = zoneEvent();
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertStatus(202);
+        zoneEnable($event);
+        $this->postJson("/api/v1/app/event/{$event->id}/publish")->assertOk();
+
+        expect(zoneSection($this->getJson('/api/v1/app/invitation/xv-de-valentina/ED1234')->json(), 'closing'))->not->toHaveKey('image');
     });
 
     it('hides a paid zone when the event goes back to basic, and shows nothing for a missing or foreign file', function () {
         [$event, $m] = zoneEvent();
-        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertCreated();
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertStatus(202);
         zoneEnable($event);
         $this->postJson("/api/v1/app/event/{$event->id}/publish")->assertOk();
         expect(zoneSection($this->getJson('/api/v1/app/invitation/xv-de-valentina/ED1234')->json(), 'closing'))->toHaveKey('image');
 
-        // A refund puts the draft back on basic: the paid field is not shown (the event is not fixed to a version).
         $event->refresh()->update(['template_version_id' => null]);
         edPlan($event, 'basic');
         expect(zoneSection($this->getJson('/api/v1/app/invitation/xv-de-valentina/ED1234')->json(), 'closing'))->not->toHaveKey('image');
 
-        // A path of another event, a malformed one, or the cover's folder on a zone: no image, no error.
         $ulid = strtolower((string) Str::ulid());
         foreach (["upload:images/event/999999/zone-closing/{$ulid}-700x900.webp", 'upload:../../etc/passwd', "upload:images/event/{$event->id}/cover/{$ulid}-700x900.webp", 'https://evil.test/a.jpg', 12] as $value) {
             $event->update(['template_config' => ['sections' => [['type' => 'closing', 'enabled' => true, 'order' => 9, 'settings' => ['image' => $value]]]]]);
@@ -1428,7 +1774,7 @@ describe('image zones', function () {
 
     it('does not show a stored picture when the template has no field for the zone, and brings it back with one that has', function () {
         [$event, $m] = zoneEvent();
-        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertCreated();
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertStatus(202);
         zoneEnable($event);
         edInstall(edBuilder('sinzona', 'free'));
         $event->update(['template_id' => edTemplateId('sinzona'), 'template_version_id' => null, 'status' => 'published']);
@@ -1439,41 +1785,74 @@ describe('image zones', function () {
         expect(zoneSection($this->getJson('/api/v1/app/invitation/xv-de-valentina/ED1234')->json(), 'closing'))->toHaveKey('image');
     });
 
-    it('does not serve the invitation of an event that is not published', function () {
+    it('lists the photos the template no longer has a field for and lets the organizer remove them', function () {
         [$event, $m] = zoneEvent();
-        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertCreated();
-        auth()->forgetGuards();
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(), ['focus' => '10% 20%'])->assertStatus(202);
+        zoneUpload($this, $event, $m['owner'], 'locations_image', edJpeg(700, 900))->assertStatus(202);
+        $closing = zonePath($event, 'closing');
+        edInstall(edBuilder('sinzona', 'free'));
+        $event->update(['template_id' => edTemplateId('sinzona'), 'template_version_id' => null]);
+        $this->actingAs($m['owner']);
 
-        $this->getJson('/api/v1/app/invitation/xv-de-valentina/ED1234')->assertNotFound();
+        $images = $this->getJson(edUrl($event))->assertOk()->json('data.images');
+        expect($images['used'])->toBe(2)->and($images['max'])->toBe(4)
+            ->and(collect($images['orphans'])->pluck('section')->all())->toBe(['locations', 'closing'])
+            ->and(collect($images['orphans'])->firstWhere('section', 'closing'))->toMatchArray(['status' => 'ready', 'focus' => '10% 20%', 'width' => 900]);
+        $this->deleteJson(edUrl($event, 'images/closing'))->assertOk()->assertExactJson(['data' => null]);
+        $this->deleteJson(edUrl($event, 'images/closing'))->assertOk();
+        expect(Storage::disk('event-media')->exists($closing))->toBeFalse()
+            ->and($this->getJson(edUrl($event))->json('data.images.orphans.0.section'))->toBe('locations');
+        foreach (['rsvp', 'gallery', 'cover', 'nope'] as $section) {
+            $this->deleteJson(edUrl($event, "images/{$section}"))->assertNotFound();
+        }
+    });
+
+    it('changes the focus and the veil of a photo, and refuses what is not valid or has no photo', function () {
+        [$event, $m] = zoneEvent();
+        $this->actingAs($m['owner']);
+        $this->patchJson(edUrl($event, 'fields/closing_image/image'), ['veil' => 'soft'])->assertNotFound()->assertJson(['code' => 'image_not_found']);
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertStatus(202);
+
+        $res = $this->patchJson(edUrl($event, 'fields/closing_image/image'), ['veil' => 'strong', 'focus' => '70% 30%'])->assertOk();
+        expect($res->json('data.status'))->toBe('ready')->and($res->json('data.value'))->toMatchArray(['veil' => 'strong', 'focus' => '70% 30%']);
+        $this->patchJson(edUrl($event, 'fields/closing_image/image'), ['veil' => null])->assertOk();
+        expect(zoneSettings($event, 'closing'))->toMatchArray(['focus' => '70% 30%'])->and(zoneSettings($event, 'closing'))->not->toHaveKey('veil');
+        $this->patchJson(edUrl($event, 'fields/closing_image/image'), ['veil' => 'huge'])->assertUnprocessable()->assertJsonPath('errors.veil.0', 'invalid_veil');
+        $this->patchJson(edUrl($event, 'fields/closing_image/image'), ['focus' => 'arriba'])->assertUnprocessable()->assertJsonPath('errors.focus.0', 'invalid_focus');
+        $this->patchJson(edUrl($event, 'fields/closing_image/image'), ['focus' => ['x']])->assertUnprocessable();
+        $this->patchJson(edUrl($event, 'fields/closing_image/image'), [])->assertUnprocessable();
+        $event->update(['status' => 'archived']);
+        $this->patchJson(edUrl($event, 'fields/closing_image/image'), ['veil' => 'soft'])->assertUnprocessable()->assertJsonPath('errors.status.0', 'event_archived');
     });
 
     it('tells in the impact of a template change that the zone picture is kept, and whether the new one has the zone', function () {
         [$event, $m] = zoneEvent();
         edInstall(edBuilder('sinzona', 'free'));
         edInstall(zoneBuilder('otrazona'));
-        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertCreated();
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertStatus(202);
+        zoneUpload($this, $event, $m['owner'], 'padrinos_image', edJpeg())->assertStatus(202);
 
         $without = $this->getJson(edUrl($event, 'templates/' . edTemplateId('sinzona') . '/impact'))->assertOk()->json('data.keeps');
         $with = $this->getJson(edUrl($event, 'templates/' . edTemplateId('otrazona') . '/impact'))->assertOk()->json('data.keeps');
 
-        expect($without)->toContain(['kind' => 'section_image', 'section' => 'closing', 'editable' => false])
-            ->and($with)->toContain(['kind' => 'section_image', 'section' => 'closing', 'editable' => true]);
+        expect($without)->toContain(['kind' => 'section_image', 'section' => 'closing', 'editable' => false])->toContain(['kind' => 'section_image', 'section' => 'padrinos', 'editable' => false])
+            ->and($with)->toContain(['kind' => 'section_image', 'section' => 'closing', 'editable' => true])->toContain(['kind' => 'section_image', 'section' => 'padrinos', 'editable' => true]);
     });
 
-    it('deletes every file of an event, the cover and the zones, when the event is purged', function () {
+    it('deletes every file of an event, the cover, the zones and the uploads waiting, when the event is purged', function () {
         [$event, $m] = zoneEvent();
         edUpload($this, $event, $m['owner'], edJpeg())->assertCreated();
-        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertCreated();
-        zoneUpload($this, $event, $m['owner'], 'locations_image', edJpeg())->assertCreated();
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertStatus(202);
+        Queue::fake();
+        zoneUpload($this, $event, $m['owner'], 'locations_image', edJpeg())->assertStatus(202);
         [$other, $o] = edEvent(['template_id' => edTemplateId('zonas'), 'custom_url_slug' => 'otro']);
-        zoneUpload($this, $other, $o['owner'], 'locations_image', edJpeg())->assertCreated();
-        expect(Storage::disk('event-media')->allFiles())->not->toBe([]);
+        zoneUpload($this, $other, $o['owner'], 'locations_image', edJpeg())->assertStatus(202);
+        expect(Storage::disk('event-media')->allFiles())->not->toBe([])->and(Storage::disk('local')->allFiles())->toHaveCount(2);
 
         app(EventPurger::class)->purge($event);
 
-        $left = Storage::disk('event-media')->allFiles();
-        expect($left)->not->toBe([])
-            ->and(collect($left)->every(fn ($f) => str_contains($f, "images/event/{$other->id}/")))->toBeTrue();
+        expect(Storage::disk('event-media')->allFiles())->toBe([])->and(Storage::disk('local')->allFiles())->toHaveCount(1)
+            ->and(Storage::disk('local')->allFiles()[0])->toContain("zone-originals/{$other->id}/");
     });
 });
 

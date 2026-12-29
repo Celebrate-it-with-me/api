@@ -232,15 +232,20 @@ Route::middleware(['auth:sanctum', 'not.suspended', 'impersonation.guard', 'refr
                 Route::get('templates', [InvitationEditorController::class, 'templates'])->name('templates');
                 Route::get('templates/{template}/impact', [InvitationEditorController::class, 'impact'])->name('impact');
                 Route::post('preview', [InvitationEditorController::class, 'preview'])->middleware('throttle:invitation-preview')->name('preview');
+                // Where the processing of a photo behind a section stands (the editor polls it for a second or two).
+                Route::get('fields/{field}/image', [InvitationEditorController::class, 'imageStatus'])->middleware('throttle:invitation-image-status')->name('image.status');
                 Route::middleware(['event.access:edit_event', 'throttle:invitation-edit'])->group(function () {
                     Route::patch('', [InvitationEditorController::class, 'saveFields'])->name('fields');
                     Route::patch('sections', [InvitationEditorController::class, 'saveSections'])->name('sections');
                     Route::put('template', [InvitationEditorController::class, 'applyTemplate'])->name('template');
+                    // Focus and veil of a photo behind a section; removing a photo whose template field is gone (an orphan).
+                    Route::patch('fields/{field}/image', [InvitationEditorController::class, 'updateImage'])->name('image.update');
+                    Route::delete('images/{section}', [InvitationEditorController::class, 'destroySectionImage'])->name('image.orphan');
                 });
                 Route::middleware(['event.access:edit_event', 'throttle:invitation-cover-upload'])->group(function () {
                     Route::post('cover-photo', [InvitationEditorController::class, 'storeCover'])->name('cover.store');
                     Route::delete('cover-photo', [InvitationEditorController::class, 'destroyCover'])->name('cover.destroy');
-                    // The picture of an image zone (locations, closing) of the field the package declares; same limiter as the cover.
+                    // The photo behind a section (an image zone) of the field the package declares: 202, processed by a queued job; same limiter as the cover.
                     Route::post('fields/{field}/image', [InvitationEditorController::class, 'storeImage'])->name('image.store');
                     Route::delete('fields/{field}/image', [InvitationEditorController::class, 'destroyImage'])->name('image.destroy');
                 });

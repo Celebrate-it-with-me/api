@@ -109,7 +109,25 @@ class InvitationEditorController extends Controller
         $focus = $request->input('focus');
         $photo = $this->editor->storeImage($event, $request->user(), $field, $request->file('photo'), is_string($focus) ? $focus : null);
 
-        return response()->json(['data' => $photo], 201);
+        // Accepted, not created: the photo is processed by a queued job (poll `imageStatus`).
+        return response()->json(['data' => $photo], 202);
+    }
+
+    public function imageStatus(Request $request, Events $event, string $field): JsonResponse
+    {
+        return response()->json(['data' => $this->editor->imageStatus($event, $field)]);
+    }
+
+    public function updateImage(Request $request, Events $event, string $field): JsonResponse
+    {
+        return response()->json(['data' => $this->editor->updateImage($event, $request->user(), $field, $request->only(['focus', 'veil']))]);
+    }
+
+    public function destroySectionImage(Request $request, Events $event, string $section): JsonResponse
+    {
+        $this->editor->removeSectionImage($event, $request->user(), $section);
+
+        return response()->json(['data' => null]);
     }
 
     public function destroyImage(Request $request, Events $event, string $field): JsonResponse

@@ -268,6 +268,11 @@ final class EditableBinding
             if (($field['bind']['setting'] ?? null) === $name || (isset($field['bind']['setting']) && $name === ($field['bind']['focus'] ?? null))) {
                 return true;
             }
+            // What the server keeps with the photo of an image zone: its processed data, its job and the veil.
+            if (($field['bind']['setting'] ?? null) === 'image' && in_array($name, SectionPhoto::EXTRA_SETTINGS, true)
+                && in_array($section, \App\Support\TemplatePackage\BlockCatalog::ZONE_SECTIONS, true)) {
+                return true;
+            }
         }
 
         return false;

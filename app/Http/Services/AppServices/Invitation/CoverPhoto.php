@@ -2,6 +2,7 @@
 
 namespace App\Http\Services\AppServices\Invitation;
 
+use App\Support\TemplatePackage\BlockCatalog;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -31,14 +32,18 @@ final class CoverPhoto
     /** Folder of the cover photo; the image zones use `zone-<section>` (see ZONE_SECTIONS). */
     public const COVER_FOLDER = 'cover';
 
-    /** The sections that can hold an image zone: each has a folder of its own, `zone-<section>`. */
-    public const ZONE_SECTIONS = ['locations', 'closing'];
-
-    private const PATH = '#^images/event/(\d+)/(cover|zone-(?:locations|closing))/([0-9a-z]{26})-(\d{2,5})x(\d{2,5})\.webp$#';
+    /** The sections that can hold an image zone (a photo behind the section): each has a folder of its own, `zone-<section>`. */
+    public const ZONE_SECTIONS = BlockCatalog::ZONE_SECTIONS;
 
     private const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
     public function __construct(private readonly ImageManager $images) {}
+
+    /** Where a stored photo may live: the cover's folder or the folder of an image zone, a ULID name and its size. */
+    private static function pattern(): string
+    {
+        return '#^images/event/(\d+)/(cover|zone-(?:' . implode('|', self::ZONE_SECTIONS) . '))/([0-9a-z]{26})-(\d{2,5})x(\d{2,5})\.webp$#';
+    }
 
     /**
      * The stored path of an `upload:` value, only when it is in the folder of this event. With `$section`, also only when
@@ -50,7 +55,7 @@ final class CoverPhoto
             return null;
         }
         $path = substr($value, strlen(self::PREFIX));
-        if (preg_match(self::PATH, $path, $m) !== 1 || (int) $m[1] !== $eventId) {
+        if (preg_match(self::pattern(), $path, $m) !== 1 || (int) $m[1] !== $eventId) {
             return null;
         }
 
@@ -77,19 +82,19 @@ final class CoverPhoto
     /** @return array{width: int, height: int}|null the size of the stored photo, kept in its name */
     public static function dimensions(string $path): ?array
     {
-        return preg_match(self::PATH, $path, $m) === 1 ? ['width' => (int) $m[4], 'height' => (int) $m[5]] : null;
+        return preg_match(self::pattern(), $path, $m) === 1 ? ['width' => (int) $m[4], 'height' => (int) $m[5]] : null;
     }
 
     /**
-     * @return array{path: string, width: int, height: int, bytes: int}
+     * The checks every uploaded photo goes through, cover or image zone, before anything is decoded: the file is there and
+     * within the size limit, its real type (from the bytes) is JPEG, PNG or WebP, and its header says a sane size.
+     *
+     * @return array{bytes: string, width: int, height: int}
      *
      * @throws ValidationException `errors.photo[0]` = required | not_an_image | unsupported_type | too_large | too_small | too_many_pixels | corrupt
      */
-    public function store(int $eventId, ?UploadedFile $file, int $minWidth = 0, ?string $focus = null, string $section = 'cover'): array
+    public function inspect(?UploadedFile $file, int $minWidth = 0): array
     {
-        if ($section !== 'cover' && ! in_array($section, self::ZONE_SECTIONS, true)) {
-            throw new \InvalidArgumentException('Unknown image zone.');
-        }
         $max = (int) config('invitation.cover.max_bytes');
 
         if ($file === null) {
@@ -127,12 +132,32 @@ final class CoverPhoto
             $this->fail('too_small');
         }
 
-        // Decoding needs about four bytes per pixel, several times over.
-        $needed = (int) ($info[0] * $info[1] * 4 * 3 / 1048576) + 64;
+        return ['bytes' => $bytes, 'width' => $info[0], 'height' => $info[1]];
+    }
+
+    /** Makes room to decode a picture of this size (about four bytes per pixel, several times over). */
+    public function reserveMemory(int $width, int $height): void
+    {
+        $needed = (int) ($width * $height * 4 * 3 / 1048576) + 64;
         $limit = ini_get('memory_limit');
         if ($limit !== '-1' && $this->megabytes((string) $limit) < $needed) {
             @ini_set('memory_limit', $needed . 'M');
         }
+    }
+
+    /**
+     * The cover photo: 1440 px wide and a 480 px thumbnail, plus its link-preview image.
+     *
+     * @return array{path: string, width: int, height: int, bytes: int}
+     *
+     * @throws ValidationException `errors.photo[0]` = required | not_an_image | unsupported_type | too_large | too_small | too_many_pixels | corrupt
+     */
+    public function store(int $eventId, ?UploadedFile $file, int $minWidth = 0, ?string $focus = null): array
+    {
+        $section = 'cover';
+        $checked = $this->inspect($file, $minWidth);
+        $bytes = $checked['bytes'];
+        $this->reserveMemory($checked['width'], $checked['height']);
 
         try {
             $image = $this->images->decodeBinary($bytes)->orient();
@@ -158,21 +183,27 @@ final class CoverPhoto
             $disk->delete($path);
             throw $e;
         }
-        // The preview image is a convenience (only the cover has one): when it cannot be made now, it is made on the first request that needs it.
-        if ($section === 'cover') {
-            $this->makeShare($path, $focus);
-        }
+        // The preview image is a convenience: when it cannot be made now, it is made on the first request that needs it.
+        $this->makeShare($path, $focus);
 
         return ['path' => $path, 'width' => $width, 'height' => $height, 'bytes' => strlen($coverBytes)];
     }
 
-    /** Removes both files of a stored photo. Idempotent. */
+    /** @return list<string> every file a stored photo can have: its WebP sizes, the AVIF ones and the link-preview image */
+    public static function allFiles(string $path): array
+    {
+        $base = substr($path, 0, -strlen('.webp'));
+
+        return [$path, $base . '-thumb.webp', $base . '-960.webp', $base . '.avif', $base . '-thumb.avif', $base . '-960.avif', self::sharePath($path)];
+    }
+
+    /** Removes every file of a stored photo. Idempotent. */
     public function delete(?string $path): void
     {
-        if ($path === null || preg_match(self::PATH, $path) !== 1) {
+        if ($path === null || preg_match(self::pattern(), $path) !== 1) {
             return;
         }
-        Storage::disk(self::DISK)->delete([$path, self::thumbPath($path), self::sharePath($path)]);
+        Storage::disk(self::DISK)->delete(self::allFiles($path));
     }
 
     /**
@@ -183,7 +214,7 @@ final class CoverPhoto
      */
     public function makeShare(string $path, ?string $focus = null, bool $force = false): bool
     {
-        if (preg_match(self::PATH, $path) !== 1) {
+        if (preg_match(self::pattern(), $path) !== 1) {
             return false;
         }
         $disk = Storage::disk(self::DISK);

@@ -131,6 +131,7 @@ describe('route classification', function () {
             'PATCH api/v1/app/event/{event}/invitation', 'PATCH api/v1/app/event/{event}/invitation/sections', 'PUT api/v1/app/event/{event}/invitation/template',
             'POST api/v1/app/event/{event}/invitation/cover-photo', 'DELETE api/v1/app/event/{event}/invitation/cover-photo',
             'POST api/v1/app/event/{event}/invitation/fields/{field}/image', 'DELETE api/v1/app/event/{event}/invitation/fields/{field}/image',
+            'PATCH api/v1/app/event/{event}/invitation/fields/{field}/image', 'DELETE api/v1/app/event/{event}/invitation/images/{section}',
             'POST api/v1/app/announcements/{announcement}/dismiss',
             'POST api/v1/app/event/{event}/assistant/tasks/{key}/done', 'POST api/v1/app/event/{event}/assistant/tasks/{key}/snooze', 'POST api/v1/app/event/{event}/assistant/tasks/{key}/hide', 'POST api/v1/app/event/{event}/assistant/tasks/{key}/not-applicable', 'POST api/v1/app/event/{event}/assistant/tasks/{key}/reset',
             'POST api/v1/app/event/{event}/assistant/custom-tasks',
