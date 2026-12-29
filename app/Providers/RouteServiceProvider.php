@@ -44,6 +44,7 @@ class RouteServiceProvider extends ServiceProvider
         'invitation-edit' => [60, 1],
         'invitation-preview' => [30, 1],
         'invitation-cover-upload' => [10, 1],
+        'invitation-image-status' => [120, 1],
         'background-music-upload' => [10, 1],
         'guest-event' => [60, 1],
         'payments-webhook' => [120, 1],

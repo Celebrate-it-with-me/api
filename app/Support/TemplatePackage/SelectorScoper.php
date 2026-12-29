@@ -54,6 +54,9 @@ class SelectorScoper
 
     private const MAX_COMPOUNDS = 6;
 
+    /** The sections that carry the facts of the cover or of an image zone, as a regex alternation. */
+    private const ZONE_SECTION_ALT = 'itinerary|locations|dress_code|padrinos|countdown|save_the_date|closing';
+
     /**
      * Facts the engine publishes as attributes. `data-inv-opt-<id>` sits on the invitation root; `data-inv-name-len`,
      * `data-inv-guest-len` and `data-inv-has-photo` sit on the cover wrapper (`[data-inv-section="cover"]`); `data-inv-has-image` on the wrapper of an image zone (`locations`, `closing`). A package
@@ -66,13 +69,15 @@ class SelectorScoper
         'data-inv-has-photo' => ['true', 'false'],
         // The image zones (locations, closing): `true` when the organizer's picture is drawn. `has-photo` stays the cover's.
         'data-inv-has-image' => ['true', 'false'],
+        // The measured tone of the organizer's photo behind a section (`light` | `dark`, from the API); the template picks its letters.
+        'data-inv-photo-tone' => ['light', 'dark'],
     ];
 
     /** Option ids as the CSS can name them (a dot cannot be written without an escape, and escapes are refused). */
     private const OPTION_ID = '/^[a-z][a-z0-9_-]{0,31}$/';
 
     /** Names that belong to the engine's fact namespace: if they are not exactly a known fact they are refused. */
-    private const FACT_NAMESPACE = '/^data-inv-(opt-|name-|guest-|has-)/';
+    private const FACT_NAMESPACE = '/^data-inv-(opt-|name-|guest-|has-|photo-)/';
 
     /**
      * @param  array<string, string>  $classKinds  class name (or `#id`) => `system` (the element is a `<q-*>` block) or
@@ -267,7 +272,7 @@ class SelectorScoper
                 // The scope attribute itself is accepted verbatim: it makes the sanitizer a fixed point (idempotent).
                 if (preg_replace('/\s+/', '', $attr) === '[data-inv-theme="' . $this->slug . '"]') {
                     $hasScopeAttr = true;
-                } elseif (preg_match('/^\[data-inv-section=(?:"(?:cover|locations|closing)"|\'(?:cover|locations|closing)\')\]$/', preg_replace('/\s+/', '', strtolower($attr)))) {
+                } elseif (preg_match('/^\[data-inv-section=(?:"(?:cover|' . self::ZONE_SECTION_ALT . ')"|\'(?:cover|' . self::ZONE_SECTION_ALT . ')\')\]$/', preg_replace('/\s+/', '', strtolower($attr)))) {
                     $coverSection = true;
                 } else {
                     $otherQualifier = true;
@@ -324,7 +329,7 @@ class SelectorScoper
                 }
             } elseif ($classes !== [] || $ids !== [] || $otherQualifier || $rootish || $hasInvRoot || $hasScopeAttr || $type !== null) {
                 // The cover facts sit on the cover wrapper: only `[data-inv-section="cover"]` may go with them.
-                return ['error' => 'el compuesto con un hecho de la portada solo puede combinarse con [data-inv-section="cover"], [data-inv-section="locations"] o [data-inv-section="closing"]'];
+                return ['error' => 'el compuesto con un hecho de la portada solo puede combinarse con [data-inv-section="cover"] o el de una sección con zona de imagen (itinerary, locations, dress_code, padrinos, countdown, save_the_date, closing)'];
             }
         } elseif ($coverSection) {
             $coverSection = false;

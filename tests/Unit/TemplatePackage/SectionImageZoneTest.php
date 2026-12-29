@@ -3,6 +3,7 @@
 use App\Support\TemplatePackage\BlockCatalog;
 use App\Support\TemplatePackage\CssSanitizer;
 use App\Support\TemplatePackage\Report;
+use App\Support\TemplatePackage\VeilCheck;
 use Tests\Unit\TemplatePackage\PackageBuilder;
 
 /**
@@ -57,11 +58,14 @@ function zonecss(string $source): array
     return [$out, $report->errorCodes()];
 }
 
-it('declares the block with its closed props and a scope of two sections', function () {
+it('declares the block with its closed props and a scope of the sections the owner approved', function () {
     expect(BlockCatalog::BLOCKS)->toHaveKey('section-image')
-        ->and(BlockCatalog::BLOCKS['section-image']['scope'])->toBe('section:locations|closing')
+        ->and(BlockCatalog::BLOCKS['section-image']['scope'])->toBe('section:' . implode('|', BlockCatalog::ZONE_SECTIONS))
         ->and(BlockCatalog::BLOCKS['section-image']['max'])->toBe(1)
-        ->and(BlockCatalog::IMAGE_ZONE_SECTIONS)->toBe(['cover', 'locations', 'closing']);
+        ->and(array_keys(BlockCatalog::BLOCKS['section-image']['props']))->toBe(['aspect', 'fit', 'priority', 'mode'])
+        // Never the functional modules: a photo behind the form or the controls gets in the way.
+        ->and(BlockCatalog::ZONE_SECTIONS)->toBe(['itinerary', 'locations', 'dress_code', 'padrinos', 'countdown', 'save_the_date', 'closing'])
+        ->and(BlockCatalog::IMAGE_ZONE_SECTIONS)->toBe(['cover', ...BlockCatalog::ZONE_SECTIONS]);
 });
 
 it('accepts a package with a zone in the closing and in locations, with the field and the block', function () {
@@ -95,7 +99,7 @@ it('rejects an image field on any other section', function (string $section) {
     });
 
     expect(PackageBuilder::errors($b->validate()))->toContain('editable_bind_unknown');
-})->with(['dress_code', 'rsvp', 'music', 'gallery', 'itinerary', 'padrinos', 'countdown']);
+})->with(['rsvp', 'music', 'gallery', 'comments', 'tables', 'suggested_music']);
 
 it('rejects two image fields for the same section', function () {
     $b = zonePackage(['closing'], false)->json('editable.json', function (array $e) {
@@ -285,3 +289,100 @@ it('refuses every other use of has-image', function (string $selector) {
     'on the zone picture' => ['[data-inv-has-image="true"] .inv-q--section-image'],
     'a name next to it' => ['[data-inv-has-imagex="true"] .pkg-a'],
 ]);
+
+// ---------------------------------------------------------------- the sections approved on 2026-12-29
+
+it('accepts the block and the field in every approved section, and the facts on each wrapper', function (string $type) {
+    $result = zonePackage([$type])->validate();
+
+    expect($result['report']['errors'])->toBe([])
+        ->and(PackageBuilder::warnings($result))->not->toContain('editable_zone_without_block');
+    [$out, $codes] = zonecss("[data-inv-section=\"{$type}\"][data-inv-has-image=\"true\"][data-inv-photo-tone=\"dark\"] .pkg-a{color:#fff}");
+    expect($codes)->toBe([])->and($out)->toContain("[data-inv-section=\"{$type}\"]");
+})->with(BlockCatalog::ZONE_SECTIONS);
+
+it('reads the measured tone of the photo only as a fact with its two values', function (string $selector, bool $ok) {
+    [$out, $codes] = zonecss($selector . '{color:#222}');
+    expect($codes === [])->toBe($ok);
+})->with([
+    'light' => ['[data-inv-photo-tone="light"] .pkg-a', true],
+    'dark' => ['[data-inv-photo-tone="dark"] .pkg-a', true],
+    'another value' => ['[data-inv-photo-tone="grey"] .pkg-a', false],
+    'as the subject' => ['[data-inv-photo-tone="dark"]', false],
+    'unknown name in the namespace' => ['[data-inv-photo-size="big"] .pkg-a', false],
+]);
+
+// ---------------------------------------------------------------- mode="bg": the photo behind the section
+
+function bgPackage(string $html, string $css = '', string $type = 'itinerary'): array
+{
+    $b = PackageBuilder::good()->with("sections/{$type}.html", $html);
+    $b->files['theme.css'] .= "\n{$css}\n";
+    $b->json('editable.json', function (array $e) use ($type) {
+        $e['fields'][] = zoneField($type);
+
+        return $e;
+    });
+
+    return $b->validate();
+}
+
+it('takes mode flow or bg and nothing else', function () {
+    expect(PackageBuilder::errors(bgPackage('<div class="pkg-x"><q-section-image mode="bg"></q-section-image></div>')))->toBe([])
+        ->and(PackageBuilder::errors(bgPackage('<div class="pkg-x"><q-section-image mode="flow"></q-section-image></div>')))->toBe([])
+        ->and(PackageBuilder::errors(bgPackage('<div class="pkg-x"><q-section-image mode="fixed"></q-section-image></div>')))->toContain('block_prop_invalid');
+});
+
+it('lets the container of a background photo sit behind the section, but only with a z-index of -1 to 10', function () {
+    $html = '<div class="pkg-x"><q-section-image mode="bg" class="pkg-bg"></q-section-image><h2>{{ section.title }}</h2></div>';
+    $css = '.pkg-bg{position:absolute;inset:0;z-index:-1;mask-image:linear-gradient(#000,transparent);object-fit:cover;width:100%;height:100%}';
+
+    expect(PackageBuilder::errors(bgPackage($html, $css)))->toBe([])
+        // The same CSS on a photo in the flow is refused: only the background mode may leave the flow.
+        ->and(PackageBuilder::errors(bgPackage(str_replace(' mode="bg"', '', $html), $css)))->toContain('css_forbidden_property')
+        ->and(PackageBuilder::errors(bgPackage($html, '.pkg-bg{position:absolute;z-index:11}')))->toContain('css_forbidden_property')
+        ->and(PackageBuilder::errors(bgPackage($html, '.pkg-bg{position:absolute;z-index:-2}')))->toContain('css_forbidden_property')
+        ->and(PackageBuilder::errors(bgPackage($html, '.pkg-bg{position:fixed}')))->toContain('css_forbidden_property')
+        ->and(PackageBuilder::errors(bgPackage($html, '.pkg-bg{pointer-events:none}')))->toContain('css_forbidden_property')
+        ->and(PackageBuilder::errors(bgPackage($html, '.pkg-bg{opacity:0}')))->not->toBe([]);
+});
+
+it('gives the same freedom to an element that only wraps the background photo, and not to one that holds anything else', function () {
+    $css = '.pkg-wrap{position:absolute;inset:0;z-index:0}';
+    $only = '<div class="pkg-wrap"><q-section-image mode="bg"></q-section-image></div><h2>{{ section.title }}</h2>';
+    $more = '<div class="pkg-wrap"><q-section-image mode="bg"></q-section-image><q-itinerary></q-itinerary></div>';
+    $flow = '<div class="pkg-wrap"><q-section-image></q-section-image></div>';
+
+    expect(PackageBuilder::errors(bgPackage($only, $css)))->toBe([])
+        ->and(PackageBuilder::errors(bgPackage($more, $css)))->not->toBe([])
+        ->and(PackageBuilder::errors(bgPackage($flow, $css)))->not->toBe([]);
+});
+
+it('warns, never fails, when a background photo comes with no veil', function () {
+    $html = '<div class="pkg-x"><q-section-image mode="bg" class="pkg-bg"></q-section-image><h2 class="pkg-t">{{ section.title }}</h2></div>';
+    $warns = fn (array $r) => in_array('zone_bg_without_veil', PackageBuilder::warnings($r), true);
+
+    $none = bgPackage($html);
+    expect($none['report']['errors'])->toBe([])->and($warns($none))->toBeTrue()
+        // A solid colour is not a veil: it hides the photo or does nothing.
+        ->and($warns(bgPackage($html, '.pkg-bg{background:#ffffff}')))->toBeTrue()
+        // A translucent layer on a class of the section, a gradient, or the engine's token: it is a veil.
+        ->and($warns(bgPackage($html, '.pkg-x::after{content:"";background:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.2))}')))->toBeFalse()
+        ->and($warns(bgPackage($html, '@media (min-width:600px){.pkg-t{background-color:rgba(255,255,255,.4)}}')))->toBeFalse()
+        ->and($warns(bgPackage($html, '.pkg-bg{background-color:#00000066}')))->toBeFalse()
+        ->and($warns(bgPackage($html, ':root{--pkg-veil-color:#000}')))->toBeFalse()
+        ->and($warns(bgPackage($html, ':root{--pkg-veil:.4}')))->toBeFalse()
+        // The same translucent layer on a class of another section does not count.
+        ->and($warns(bgPackage($html, '.pkg-other{background:rgba(0,0,0,.5)}')))->toBeTrue()
+        // A photo in the flow needs no veil.
+        ->and($warns(bgPackage(str_replace(' mode="bg"', '', $html))))->toBeFalse();
+});
+
+it('reads a veil only from CSS it can parse', function () {
+    expect(VeilCheck::declared(null, ['pkg-a']))->toBeFalse()
+        ->and(VeilCheck::declared('   ', ['pkg-a']))->toBeFalse()
+        ->and(VeilCheck::declared('.pkg-a{background:rgba(0,0,0,.4)', ['pkg-a']))->toBeTrue()
+        ->and(VeilCheck::declared('@@@ {{{', ['pkg-a']))->toBeFalse()
+        ->and(VeilCheck::declared('.pkg-ab{background:rgba(0,0,0,.4)}', ['pkg-a']))->toBeFalse()
+        ->and(VeilCheck::declared('.pkg-a:hover{background:color-mix(in srgb,#000 40%,transparent)}', ['pkg-a']))->toBeTrue();
+});

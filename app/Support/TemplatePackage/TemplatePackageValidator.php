@@ -133,6 +133,7 @@ class TemplatePackageValidator
         $presentBlocks = [];
         $warnedSectionBlocks = [];
         $zoneBlocks = [];
+        $backgroundZones = [];
         $firstFold = [];
         foreach ($files as $path => $bytes) {
             if (! str_ends_with($path, '.html')) {
@@ -163,6 +164,12 @@ class TemplatePackageValidator
                 $presentBlocks += array_fill_keys(array_keys($built['blocks']), true);
                 if ($kind === 'section' && isset($built['blocks']['section-image'])) {
                     $zoneBlocks[$type] = $path;
+                    if ($built['backgroundPicture']) {
+                        $backgroundZones[$path] = array_values(array_unique(array_filter(
+                            array_merge(...array_map(fn (array $n) => $n['classes'], $built['nodes'])),
+                            fn (string $c) => str_starts_with($c, 'pkg-'),
+                        )));
+                    }
                 }
                 $artifacts['ast'][$path] = $built['ast'];
                 $classKinds = $this->mergeKinds($classKinds, $built['classKinds']);
@@ -185,6 +192,11 @@ class TemplatePackageValidator
         }
 
         $this->zoneCrossChecks($json['editable.json'] ?? null, $zoneBlocks, $report);
+        foreach ($backgroundZones as $path => $classes) {
+            if (! VeilCheck::declared($files['theme.css'] ?? null, $classes)) {
+                $report->warning($path, 'zone_bg_without_veil', 'Esta sección pone la foto de la organizadora de fondo y el paquete no declara un velo: la letra puede no leerse sobre una foto clara. Declara --pkg-veil-* o una capa translúcida (degradado o rgba) en una clase pkg-* de la sección.');
+            }
+        }
 
         foreach (BlockCatalog::MODULE_BLOCKS as $block) {
             if (! isset($presentBlocks[$block]) && ! isset($warnedSectionBlocks[$block])) {
