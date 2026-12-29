@@ -24,10 +24,11 @@ class BlockCatalog
     /**
      * Sections that may hold a `<q-section-image>` (the cover has its own photo block). Decided by the owner on 2026-12-29:
      * the content sections and the closing; never the functional modules (rsvp, gallery, music, comments, tables,
-     * suggested music), where a photo behind would get in the way of the form or the controls. `date` is not a section
-     * type: the date lives in `countdown` and `save_the_date`.
+     * suggested music), where a photo behind would get in the way of the form or the controls. `countdown` and
+     * `save_the_date` are blocks, not section types of an invitation (`config('invitation.section_types')`), so there is no
+     * section for a photo to sit behind: they are not in the list.
      */
-    public const ZONE_SECTIONS = ['itinerary', 'locations', 'dress_code', 'padrinos', 'countdown', 'save_the_date', 'closing'];
+    public const ZONE_SECTIONS = ['itinerary', 'locations', 'dress_code', 'padrinos', 'closing'];
 
     /** How a `<q-section-image>` is placed: in the flow of the section (default) or as the background of the section. */
     public const ZONE_MODES = ['flow', 'bg'];
@@ -80,7 +81,7 @@ class BlockCatalog
         'suggested-music' => ['props' => ['frame' => self::FRAME, 'variant' => ['enum', ['list', 'cards']]], 'max' => 1, 'scope' => 'any'],
         'sections' => ['props' => [], 'max' => 1, 'scope' => 'layout'],
         // The picture the template places in an image zone of a section; the organizer's file never reaches the package.
-        'section-image' => ['props' => ['aspect' => ['enum', ['16:10', '4:3', '1:1', '3:4', '4:5', '21:9']], 'fit' => ['enum', ['cover', 'contain']], 'priority' => ['bool'], 'mode' => ['enum', self::ZONE_MODES]], 'max' => 1, 'scope' => 'section:itinerary|locations|dress_code|padrinos|countdown|save_the_date|closing'],
+        'section-image' => ['props' => ['aspect' => ['enum', ['16:10', '4:3', '1:1', '3:4', '4:5', '21:9']], 'fit' => ['enum', ['cover', 'contain']], 'priority' => ['bool'], 'mode' => ['enum', self::ZONE_MODES]], 'max' => 1, 'scope' => 'section:itinerary|locations|dress_code|padrinos|closing'],
     ];
 
     private const FRAME = ['enum', ['full', 'no-title', 'bare']];

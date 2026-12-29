@@ -55,7 +55,7 @@ class SelectorScoper
     private const MAX_COMPOUNDS = 6;
 
     /** The sections that carry the facts of the cover or of an image zone, as a regex alternation. */
-    private const ZONE_SECTION_ALT = 'itinerary|locations|dress_code|padrinos|countdown|save_the_date|closing';
+    private const ZONE_SECTION_ALT = 'itinerary|locations|dress_code|padrinos|closing';
 
     /**
      * Facts the engine publishes as attributes. `data-inv-opt-<id>` sits on the invitation root; `data-inv-name-len`,
@@ -329,7 +329,7 @@ class SelectorScoper
                 }
             } elseif ($classes !== [] || $ids !== [] || $otherQualifier || $rootish || $hasInvRoot || $hasScopeAttr || $type !== null) {
                 // The cover facts sit on the cover wrapper: only `[data-inv-section="cover"]` may go with them.
-                return ['error' => 'el compuesto con un hecho de la portada solo puede combinarse con [data-inv-section="cover"] o el de una sección con zona de imagen (itinerary, locations, dress_code, padrinos, countdown, save_the_date, closing)'];
+                return ['error' => 'el compuesto con un hecho de la portada solo puede combinarse con [data-inv-section="cover"] o el de una sección con zona de imagen (itinerary, locations, dress_code, padrinos, closing)'];
             }
         } elseif ($coverSection) {
             $coverSection = false;

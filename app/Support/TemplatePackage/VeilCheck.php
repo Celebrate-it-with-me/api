@@ -2,6 +2,7 @@
 
 namespace App\Support\TemplatePackage;
 
+use Sabberworm\CSS\CSSList\Document;
 use Sabberworm\CSS\OutputFormat;
 use Sabberworm\CSS\Parser;
 use Sabberworm\CSS\Renderable;
@@ -27,9 +28,8 @@ final class VeilCheck
         if ($css === null || trim($css) === '') {
             return false;
         }
-        try {
-            $document = (new Parser($css, Settings::create()->withMultibyteSupport(true)))->parse();
-        } catch (\Throwable) {
+        $document = self::parse($css);
+        if ($document === null) {
             return false;
         }
 
@@ -48,13 +48,49 @@ final class VeilCheck
                     return true;
                 }
                 if ($mine && in_array($name, ['background', 'background-image', 'background-color'], true)
-                    && self::translucent(strtolower($declaration->getValue() instanceof Renderable ? $declaration->getValue()->render(OutputFormat::createCompact()) : (string) $declaration->getValue()))) {
+                    && self::translucent(self::render($declaration->getValue()))) {
                     return true;
                 }
             }
         }
 
         return false;
+    }
+
+    /**
+     * Is the veil colour of the package fully transparent (`--pkg-veil` or `--pkg-veil-color` as `transparent`, alpha 0 or
+     * `#rrggbb00`)? The engine's minimum veil would be switched off by it (warning `zone_veil_transparent`).
+     */
+    public static function transparent(?string $css): bool
+    {
+        $document = $css === null || trim($css) === '' ? null : self::parse($css);
+        if ($document === null) {
+            return false;
+        }
+        foreach ($document->getAllDeclarationBlocks() as $block) {
+            foreach ($block->getDeclarations() as $declaration) {
+                if (in_array(strtolower($declaration->getPropertyName()), ['--pkg-veil', '--pkg-veil-color'], true)
+                    && preg_match('/^(?:transparent|(?:rgb|hsl)a?\([^)]*(?:,|\/)\s*0(?:\.0*)?%?\s*\)|#[0-9a-f]{3}0|#[0-9a-f]{6}00)$/', self::render($declaration->getValue())) === 1) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static function parse(string $css): ?Document
+    {
+        try {
+            return (new Parser($css, Settings::create()->withMultibyteSupport(true)))->parse();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private static function render(mixed $value): string
+    {
+        return trim(strtolower($value instanceof Renderable ? $value->render(OutputFormat::createCompact()) : (string) $value));
     }
 
     private static function translucent(string $value): bool

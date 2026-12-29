@@ -192,6 +192,9 @@ class TemplatePackageValidator
         }
 
         $this->zoneCrossChecks($json['editable.json'] ?? null, $zoneBlocks, $report);
+        if ($backgroundZones !== [] && VeilCheck::transparent($files['theme.css'] ?? null)) {
+            $report->warning('theme.css', 'zone_veil_transparent', 'El velo (--pkg-veil o --pkg-veil-color) es totalmente transparente: apaga el velo mínimo del motor y la letra puede no leerse sobre una foto clara. Usa un color con opacidad.');
+        }
         foreach ($backgroundZones as $path => $classes) {
             if (! VeilCheck::declared($files['theme.css'] ?? null, $classes)) {
                 $report->warning($path, 'zone_bg_without_veil', 'Esta sección pone la foto de la organizadora de fondo y el paquete no declara un velo: la letra puede no leerse sobre una foto clara. Declara --pkg-veil-* o una capa translúcida (degradado o rgba) en una clase pkg-* de la sección.');
@@ -805,6 +808,9 @@ class TemplatePackageValidator
             }
             if (isset($field['plan']) && ! in_array($field['plan'], ['free', 'full'], true)) {
                 $report->error($f, 'editable_invalid', "fields.{$i}.plan debe ser free o full.");
+            }
+            if ($type === 'image' && ($field['bind']['setting'] ?? null) === 'image' && in_array($field['bind']['section'] ?? null, BlockCatalog::ZONE_SECTIONS, true) && ($field['plan'] ?? 'free') !== 'full') {
+                $report->warning($f, 'zone_image_plan_missing', "fields.{$i}: la foto de fondo de una sección es del plan de pago; declara plan: \"full\" (el servidor lo exige igual).");
             }
             $bind = $field['bind'] ?? null;
             if (! is_array($bind) || ! $this->bindOk($bind, $type)) {

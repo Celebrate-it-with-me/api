@@ -64,7 +64,7 @@ it('declares the block with its closed props and a scope of the sections the own
         ->and(BlockCatalog::BLOCKS['section-image']['max'])->toBe(1)
         ->and(array_keys(BlockCatalog::BLOCKS['section-image']['props']))->toBe(['aspect', 'fit', 'priority', 'mode'])
         // Never the functional modules: a photo behind the form or the controls gets in the way.
-        ->and(BlockCatalog::ZONE_SECTIONS)->toBe(['itinerary', 'locations', 'dress_code', 'padrinos', 'countdown', 'save_the_date', 'closing'])
+        ->and(BlockCatalog::ZONE_SECTIONS)->toBe(['itinerary', 'locations', 'dress_code', 'padrinos', 'closing'])
         ->and(BlockCatalog::IMAGE_ZONE_SECTIONS)->toBe(['cover', ...BlockCatalog::ZONE_SECTIONS]);
 });
 
@@ -401,4 +401,56 @@ it('lets data-parallax sit on the container whose only block is the background p
         ->and(PackageBuilder::errors(bgPackage('<div><q-section-image mode="bg" data-parallax="soft"></q-section-image></div>')))->not->toBe([])
         // Still one motion per element.
         ->and(PackageBuilder::errors(bgPackage('<div data-parallax="soft" data-reveal="fade"><q-section-image mode="bg"></q-section-image></div>')))->toContain('behavior_conflict');
+});
+
+it('warns that the photo field of a section must declare plan full, and that the server asks for it anyway', function () {
+    $html = '<div class="pkg-x"><q-section-image mode="bg" class="pkg-bg"></q-section-image></div>';
+    $css = '.pkg-bg{background:rgba(0,0,0,.4)}';
+    $with = fn (?string $plan) => (function () use ($html, $css, $plan) {
+        $b = PackageBuilder::good()->with('sections/itinerary.html', $html);
+        $b->files['theme.css'] .= "\n{$css}\n";
+        $b->json('editable.json', function (array $e) use ($plan) {
+            $field = zoneField('itinerary');
+            unset($field['plan']);
+            $e['fields'][] = $field + ($plan === null ? [] : ['plan' => $plan]);
+
+            return $e;
+        });
+
+        return $b->validate();
+    })();
+
+    expect(PackageBuilder::warnings($with(null)))->toContain('zone_image_plan_missing')
+        ->and(PackageBuilder::warnings($with('free')))->toContain('zone_image_plan_missing')
+        ->and(PackageBuilder::warnings($with('full')))->not->toContain('zone_image_plan_missing')
+        ->and($with(null)['report']['errors'])->toBe([]);
+});
+
+it('warns when the veil colour is fully transparent', function (string $value, bool $transparent) {
+    $html = '<div class="pkg-x"><q-section-image mode="bg" class="pkg-bg"></q-section-image></div>';
+    $report = bgPackage($html, ":root{--pkg-veil-color:{$value}}");
+
+    expect(in_array('zone_veil_transparent', PackageBuilder::warnings($report), true))->toBe($transparent)
+        ->and($report['report']['errors'])->toBe([])
+        ->and(VeilCheck::transparent(".pkg-a{--pkg-veil:{$value}}"))->toBe($transparent);
+})->with([
+    ['transparent', true],
+    ['rgba(0,0,0,0)', true],
+    ['rgb(0 0 0 / 0%)', true],
+    ['hsla(10,20%,30%,0.0)', true],
+    ['#0000', true],
+    ['#11223300', true],
+    ['rgba(0,0,0,.4)', false],
+    ['#000', false],
+    ['#00000066', false],
+]);
+
+it('does not warn about a transparent veil when no section has a background photo, or without a theme', function () {
+    $flow = '<div class="pkg-x"><q-section-image></q-section-image></div>';
+
+    expect(PackageBuilder::warnings(bgPackage($flow, ':root{--pkg-veil-color:transparent}')))->not->toContain('zone_veil_transparent')
+        ->and(VeilCheck::transparent(null))->toBeFalse()
+        ->and(VeilCheck::transparent('  '))->toBeFalse()
+        ->and(VeilCheck::transparent("\xff\xfe{a:b}"))->toBeFalse()
+        ->and(VeilCheck::declared("\xff\xfe{a:b}", ['pkg-a']))->toBeFalse();
 });
