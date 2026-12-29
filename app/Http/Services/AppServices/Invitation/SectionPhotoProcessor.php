@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\Storage;
 use Intervention\Image\Encoders\AvifEncoder;
 use Intervention\Image\Encoders\PngEncoder;
 use Intervention\Image\Encoders\WebpEncoder;
-use Intervention\Image\Interfaces\ImageInterface;
 use Intervention\Image\ImageManager;
+use Intervention\Image\Interfaces\ImageInterface;
 use Thumbhash\Thumbhash;
 
 use function Thumbhash\extract_size_and_pixels_with_gd;
@@ -107,7 +107,7 @@ final class SectionPhotoProcessor
                 if ($row === null || (SectionPhoto::settings($row->template_config ?? [], $section)['imageJob']['id'] ?? null) !== $jobId) {
                     return;
                 }
-                $row->template_config = $this->binding->merge($row->template_config ?? [], $this->fragment($section, ['imageJob' => ['id' => $jobId, 'status' => 'failed', 'code' => $code]]));
+                $row->template_config = $this->binding->merge($row->template_config ?? [], $this->fragment($section, ['imageJob' => ['id' => $jobId, 'status' => 'failed', 'code' => $code, 'at' => null]]));
                 $row->save();
             });
         } catch (\Throwable $e) {

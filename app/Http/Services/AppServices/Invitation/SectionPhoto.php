@@ -2,6 +2,7 @@
 
 namespace App\Http\Services\AppServices\Invitation;
 
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -10,7 +11,7 @@ use Illuminate\Support\Facades\Storage;
  *  - `image`      `upload:<path>` of the processed 1440 px WebP (only when a photo is ready)
  *  - `focus`      `"NN% NN%"`, the point of the photo that must stay in view
  *  - `imageMeta`  `{th, tone, lum, avif}` measured by the job: ThumbHash (base64), `light|dark`, 0-100, whether AVIF files exist
- *  - `imageJob`   `{id, status: processing|failed, code?}` while a new photo is being processed (or when it failed); the photo
+ *  - `imageJob`   `{id, status: processing|failed, code?, at?}` (`at`: unix time the job was queued) while a new photo is being processed (or when it failed); the photo
  *                 that was there before stays in `image` until the new one is ready
  *  - `veil`       `soft|medium|strong`, how much veil the organizer wants (the template decides what each means)
  *
@@ -25,7 +26,7 @@ final class SectionPhoto
 
     public const JOB_ID = '/^[0-9a-z]{26}$/';
 
-    public const THUMBHASH = '/^[A-Za-z0-9+\/]{8,80}$/';
+    public const THUMBHASH = '/^[A-Za-z0-9+\/]{8,64}$/';
 
     /** @param array<string, mixed> $config @return array<string, mixed> the `settings` of a section */
     public static function settings(array $config, string $section): array
@@ -53,7 +54,7 @@ final class SectionPhoto
         $used = [];
         foreach (CoverPhoto::ZONE_SECTIONS as $section) {
             $settings = self::settings($config, $section);
-            if (self::path($settings, $eventId, $section) !== null || (($settings['imageJob']['status'] ?? null) === 'processing')) {
+            if (self::path($settings, $eventId, $section) !== null || self::isProcessing($settings)) {
                 $used[] = $section;
             }
         }
@@ -61,12 +62,36 @@ final class SectionPhoto
         return $used;
     }
 
+    /** A job that is `processing` and not stale yet. @param array<string, mixed> $settings */
+    public static function isProcessing(array $settings): bool
+    {
+        return ($settings['imageJob']['status'] ?? null) === 'processing' && ! self::isStale($settings);
+    }
+
+    /**
+     * A job `processing` for longer than `invitation.zone.stale_minutes` (the worker died, the job was lost): it is taken as
+     * failed and its place is free. A job without a time (`at`) is never stale: there is nothing to measure.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    public static function isStale(array $settings, ?int $now = null): bool
+    {
+        $job = $settings['imageJob'] ?? null;
+        if (! is_array($job) || ($job['status'] ?? null) !== 'processing' || ! is_int($job['at'] ?? null)) {
+            return false;
+        }
+
+        return ($now ?? time()) - $job['at'] > (int) config('invitation.zone.stale_minutes') * 60;
+    }
+
     /** @param array<string, mixed> $settings @return 'none'|'processing'|'ready'|'failed' */
     public static function status(array $settings, int $eventId, string $section): string
     {
-        $job = $settings['imageJob']['status'] ?? null;
-        if ($job === 'processing' || $job === 'failed') {
-            return $job;
+        if (self::isProcessing($settings)) {
+            return 'processing';
+        }
+        if (($settings['imageJob']['status'] ?? null) === 'failed' || self::isStale($settings)) {
+            return 'failed';
         }
 
         return self::path($settings, $eventId, $section) === null ? 'none' : 'ready';
@@ -195,8 +220,49 @@ final class SectionPhoto
         return trim((string) config('invitation.zone.originals_dir'), '/') . "/{$eventId}/{$jobId}";
     }
 
-    public static function originalsDisk(): \Illuminate\Contracts\Filesystem\Filesystem
+    /**
+     * The private disk of the originals. They are not recoded (EXIF, GPS, maybe minors): the disk must never be public.
+     *
+     * @throws \RuntimeException `originals_disk_unsafe:<problem>` when `originalsDiskProblem()` finds one
+     */
+    public static function originalsDisk(): Filesystem
     {
+        $problem = self::originalsDiskProblem();
+        if ($problem !== null) {
+            throw new \RuntimeException("originals_disk_unsafe:{$problem}");
+        }
+
         return Storage::disk((string) config('invitation.zone.originals_disk'));
+    }
+
+    /**
+     * Why the disk of the originals cannot be trusted to be private, or null when it can: `unknown_disk`, `bucket_missing`,
+     * `public_disk` (it is one of the public disks) or `shares_public_bucket` (same bucket and endpoint as a disk that has a
+     * public URL, as `r2_private` does when `R2_PRIVATE_BUCKET` is not set). A local disk is private unless it is served.
+     */
+    public static function originalsDiskProblem(): ?string
+    {
+        $name = (string) config('invitation.zone.originals_disk');
+        $disk = config("filesystems.disks.{$name}");
+        if (! is_array($disk)) {
+            return 'unknown_disk';
+        }
+        if (in_array($name, ['public', 'event-media', 'template-packages', 'sweet-memories', 'r2', (string) config('filesystems.media_disk')], true)) {
+            return 'public_disk';
+        }
+        if (($disk['driver'] ?? null) === 'local') {
+            return ($disk['visibility'] ?? null) === 'public' ? 'public_disk' : null;
+        }
+        if (blank($disk['bucket'] ?? null)) {
+            return 'bucket_missing';
+        }
+        foreach ((array) config('filesystems.disks') as $other => $config) {
+            if ($other !== $name && is_array($config) && ($config['driver'] ?? null) === 's3' && ($config['bucket'] ?? null) === $disk['bucket']
+                && ($config['endpoint'] ?? null) === ($disk['endpoint'] ?? null) && ! blank($config['url'] ?? null) && $other !== 'r2_private') {
+                return 'shares_public_bucket';
+            }
+        }
+
+        return null;
     }
 }

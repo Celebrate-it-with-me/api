@@ -89,11 +89,12 @@ final class CoverPhoto
      * The checks every uploaded photo goes through, cover or image zone, before anything is decoded: the file is there and
      * within the size limit, its real type (from the bytes) is JPEG, PNG or WebP, and its header says a sane size.
      *
+     * @param  int|null  $maxPixels  a limit of its own (the zone photos); the cover's by default
      * @return array{bytes: string, width: int, height: int}
      *
      * @throws ValidationException `errors.photo[0]` = required | not_an_image | unsupported_type | too_large | too_small | too_many_pixels | corrupt
      */
-    public function inspect(?UploadedFile $file, int $minWidth = 0): array
+    public function inspect(?UploadedFile $file, int $minWidth = 0, ?int $maxPixels = null): array
     {
         $max = (int) config('invitation.cover.max_bytes');
 
@@ -125,7 +126,7 @@ final class CoverPhoto
             $this->fail('corrupt');
         }
         // Checked from the header, before anything is decoded: a small file can hold a huge picture.
-        if (max($info[0], $info[1]) > (int) config('invitation.cover.max_side') || (int) config('invitation.cover.max_pixels') < $info[0] * $info[1]) {
+        if (max($info[0], $info[1]) > (int) config('invitation.cover.max_side') || ($maxPixels ?? (int) config('invitation.cover.max_pixels')) < $info[0] * $info[1]) {
             $this->fail('too_many_pixels');
         }
         if ($minWidth > 0 && $info[0] < $minWidth) {

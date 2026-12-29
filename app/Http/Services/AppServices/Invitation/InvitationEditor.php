@@ -24,6 +24,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -678,55 +679,79 @@ class InvitationEditor
      * (`ProcessSectionPhoto`). The answer comes at once, with the section in `processing`; the previous photo stays until the
      * new one is ready. At most `invitation.zone.max_photos` sections of an event hold a photo; the cover does not count.
      *
+     * The first photo of an event needs `rights_accepted` (the organizer says they may use the photos): 422 `rights_required`
+     * otherwise; who and when are kept in `events.photo_rights_accepted_*`. The disk of the originals must be private (503
+     * `storage_unavailable` when it is not, nothing is written).
+     *
      * @return array{status: string, jobId: string, field: string, focus: ?string}
      */
-    public function storeImage(Events $event, User $actor, string $fieldId, ?UploadedFile $file, ?string $focus): array
+    public function storeImage(Events $event, User $actor, string $fieldId, ?UploadedFile $file, ?string $focus, bool $rightsAccepted = false): array
     {
         $this->assertWritable($event);
         $field = $this->zoneField($this->context($event)['fields'], $fieldId);
         $section = (string) $field['bind']['section'];
-        if (($field['plan'] ?? 'free') === 'full' && ! $this->purchases->isUnlocked($event)) {
-            throw InvitationError::forbidden('plan_required', 'Esta personalización es parte del evento completo.');
-        }
+        $this->assertPaid($event);
         if ($focus !== null && preg_match('/^\d{1,3}% \d{1,3}%$/', $focus) !== 1) {
             throw ValidationException::withMessages(['focus' => ['invalid_focus']]);
+        }
+        if ($event->photo_rights_accepted_at === null && ! $rightsAccepted) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'Confirma que tienes derecho a usar estas fotos.',
+                'code' => 'rights_required',
+                'errors' => ['rights_accepted' => ['rights_required']],
+            ], 422));
         }
         // Before the file is read: a fifth photo is refused whatever it holds.
         $this->assertRoom($event->template_config ?? [], $event->id, $section);
 
-        $checked = $this->cover->inspect($file, (int) ($field['minWidth'] ?? 0));
+        $checked = $this->cover->inspect($file, (int) ($field['minWidth'] ?? 0), (int) config('invitation.zone.max_pixels'));
         $jobId = strtolower((string) Str::ulid());
         $original = SectionPhoto::originalPath($event->id, $jobId);
-        SectionPhoto::originalsDisk()->put($original, $checked['bytes']);
+        try {
+            SectionPhoto::originalsDisk()->put($original, $checked['bytes']);
+        } catch (\RuntimeException $e) {
+            // The disk of the originals is public or missing (a deployment mistake): refuse before writing anything.
+            Log::error('section_photo_originals_disk', ['problem' => $e->getMessage()]);
+            throw InvitationError::make(503, 'storage_unavailable', 'No podemos guardar fotos ahora mismo. Inténtalo más tarde.');
+        }
         unset($checked['bytes']);
 
         $previousJob = null;
         try {
-            DB::transaction(function () use ($event, $field, $section, $jobId, $focus, &$previousJob) {
+            DB::transaction(function () use ($event, $actor, $field, $section, $jobId, $focus, $rightsAccepted, &$previousJob) {
                 $row = Events::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
                 $config = $row->template_config ?? [];
                 // Again with the row locked: two uploads at once cannot both take the last place.
                 $this->assertRoom($config, $event->id, $section);
                 $previousJob = SectionPhoto::settings($config, $section)['imageJob']['id'] ?? null;
                 $config = $this->binding->merge($config, ['sections' => [['type' => $section, 'settings' => [
-                    'imageJob' => ['id' => $jobId, 'status' => 'processing'],
+                    'imageJob' => ['id' => $jobId, 'status' => 'processing', 'at' => time()],
                     (string) ($field['bind']['focus'] ?? 'focus') => $focus,
                 ]]]]);
                 if (strlen((string) json_encode($config)) + self::JOB_RESERVE_BYTES > self::CONFIG_MAX_BYTES) {
                     throw ValidationException::withMessages(['fields' => ['config_too_large']]);
                 }
                 $row->template_config = $config;
+                if ($row->photo_rights_accepted_at === null && $rightsAccepted) {
+                    $row->forceFill(['photo_rights_accepted_at' => now(), 'photo_rights_accepted_by' => $actor->id]);
+                }
                 $row->save();
             });
+        } catch (\Throwable $e) {
+            $this->dropOriginal($original);
+            throw $e;
+        }
+        try {
             ProcessSectionPhoto::dispatch($event->id, $section, $jobId);
         } catch (\Throwable $e) {
-            SectionPhoto::originalsDisk()->delete($original);
+            // The queue is down: the section would stay `processing` for nobody. It says `failed`, the place is free.
+            app(SectionPhotoProcessor::class)->fail($event->id, $section, $jobId, 'queue_unavailable');
             throw $e;
         }
 
         if (is_string($previousJob) && preg_match(SectionPhoto::JOB_ID, $previousJob) === 1) {
             // The job of the upload this one replaces will find it is no longer the current one; its file is not needed.
-            SectionPhoto::originalsDisk()->delete(SectionPhoto::originalPath($event->id, $previousJob));
+            $this->dropOriginal(SectionPhoto::originalPath($event->id, $previousJob));
         }
         $event->refresh()->unsetRelation('template');
         // Only the id of the field, never the path.
@@ -771,6 +796,7 @@ class InvitationEditor
         $this->assertWritable($event);
         $field = $this->zoneField($this->context($event)['fields'], $fieldId);
         $section = (string) $field['bind']['section'];
+        $this->assertPaid($event);
         $settings = [];
         if (array_key_exists('focus', $input)) {
             if ($input['focus'] !== null && (! is_string($input['focus']) || preg_match('/^\d{1,3}% \d{1,3}%$/', $input['focus']) !== 1)) {
@@ -840,20 +866,44 @@ class InvitationEditor
             $row->save();
         });
 
+        // The config is already changed: a disk that fails now must not turn the answer into a 500 (the files are swept later).
         $removed = false;
-        if (is_string($previous) && ($old = CoverPhoto::pathFor($previous, $event->id, $section)) !== null) {
-            $this->cover->delete($old);
+        try {
+            if (is_string($previous) && ($old = CoverPhoto::pathFor($previous, $event->id, $section)) !== null) {
+                $this->cover->delete($old);
+                $removed = true;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('section_photo_cleanup_failed', ['event' => $event->id, 'section' => $section, 'error' => $e::class]);
             $removed = true;
         }
         if (is_string($job) && preg_match(SectionPhoto::JOB_ID, $job) === 1) {
             // The job that was still running will find it is not the current one and make nothing.
-            SectionPhoto::originalsDisk()->delete(SectionPhoto::originalPath($event->id, $job));
+            $this->dropOriginal(SectionPhoto::originalPath($event->id, $job));
             $removed = true;
         }
         if ($removed) {
             EventActivityLogger::log($event->id, 'invitation_image_removed', $actor, $event, ['field' => $fieldId ?? "section:{$section}"]);
         }
         $event->refresh()->unsetRelation('template');
+    }
+
+    /** Deletes an original waiting in the private disk; a disk that fails is logged, not raised (the sweep takes it later). */
+    private function dropOriginal(string $path): void
+    {
+        try {
+            SectionPhoto::originalsDisk()->delete($path);
+        } catch (\Throwable $e) {
+            Log::warning('section_photo_cleanup_failed', ['error' => $e::class]);
+        }
+    }
+
+    /** A photo behind a section is paid whatever the package declares: 403 `plan_required` otherwise. */
+    private function assertPaid(Events $event): void
+    {
+        if (! $this->purchases->isUnlocked($event)) {
+            throw InvitationError::forbidden('plan_required', 'Esta personalización es parte del evento completo.');
+        }
     }
 
     /** 422 `photo = zone_limit` when the event already has the most photos behind sections and this section is not one of them. */
@@ -1183,7 +1233,8 @@ class InvitationEditor
     /** @return array<string, mixed> */
     private function fieldPayload(array $field, array $ctx, array $config, bool $unlocked, bool $pinned, Events $event): array
     {
-        $locked = ($field['plan'] ?? 'free') === 'full' && ! $unlocked;
+        $paid = EditableBinding::needsFullPlan($field);
+        $locked = $paid && ! $unlocked;
         $type = $field['type'] ?? null;
         $base = array_filter([
             'id' => $field['id'],
@@ -1191,7 +1242,7 @@ class InvitationEditor
             'group' => $field['group'] ?? null,
             'label' => $field['label'] ?? null,
             'help' => $field['help'] ?? null,
-            'plan' => $field['plan'] ?? 'free',
+            'plan' => $paid ? 'full' : 'free',
             'locked' => $locked,
             'required' => (bool) ($field['required'] ?? false),
             'aspect' => $field['aspect'] ?? null,

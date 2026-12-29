@@ -107,7 +107,7 @@ class InvitationEditorController extends Controller
     public function storeImage(Request $request, Events $event, string $field): JsonResponse
     {
         $focus = $request->input('focus');
-        $photo = $this->editor->storeImage($event, $request->user(), $field, $request->file('photo'), is_string($focus) ? $focus : null);
+        $photo = $this->editor->storeImage($event, $request->user(), $field, $request->file('photo'), is_string($focus) ? $focus : null, $request->boolean('rights_accepted'));
 
         // Accepted, not created: the photo is processed by a queued job (poll `imageStatus`).
         return response()->json(['data' => $photo], 202);

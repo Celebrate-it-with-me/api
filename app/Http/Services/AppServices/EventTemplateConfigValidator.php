@@ -5,6 +5,7 @@ namespace App\Http\Services\AppServices;
 use App\Models\Events;
 use App\Models\InvitationTemplateVersion;
 use App\Models\TemplatePackage;
+use App\Support\TemplatePackage\BlockCatalog;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\ValidationException;
 
@@ -152,7 +153,7 @@ class EventTemplateConfigValidator
     private function zoneExtra(string $key, mixed $value, string $type, array $fields, string $at): void
     {
         $field = $this->find($fields, fn ($f) => ($f['bind']['section'] ?? null) === $type && ($f['bind']['setting'] ?? null) === 'image');
-        if ($field === null || ! in_array($type, \App\Support\TemplatePackage\BlockCatalog::ZONE_SECTIONS, true)) {
+        if ($field === null || ! in_array($type, BlockCatalog::ZONE_SECTIONS, true)) {
             $this->errors[$at] = 'unknown_field';
 
             return;
@@ -160,9 +161,10 @@ class EventTemplateConfigValidator
         $this->touched[] = $field;
         $ok = match ($key) {
             'veil' => in_array($value, Invitation\SectionPhoto::VEILS, true),
-            'imageJob' => is_array($value) && array_diff(array_keys($value), ['id', 'status', 'code']) === []
+            'imageJob' => is_array($value) && array_diff(array_keys($value), ['id', 'status', 'code', 'at']) === []
                 && is_string($value['id'] ?? null) && preg_match(Invitation\SectionPhoto::JOB_ID, $value['id']) === 1
                 && in_array($value['status'] ?? null, ['processing', 'failed'], true)
+                && (! isset($value['at']) || (is_int($value['at']) && $value['at'] > 0))
                 && (! isset($value['code']) || (is_string($value['code']) && preg_match('/^[a-z_]{1,32}$/', $value['code']) === 1)),
             default => is_array($value) && array_diff(array_keys($value), ['th', 'tone', 'lum', 'avif']) === []
                 && is_string($value['th'] ?? null) && preg_match(Invitation\SectionPhoto::THUMBHASH, $value['th']) === 1

@@ -50,6 +50,7 @@ class Events extends Model
         'end_date' => 'datetime',
         'published_at' => 'datetime',
         'archived_at' => 'datetime',
+        'photo_rights_accepted_at' => 'datetime',
         'purge_after' => 'datetime',
         'template_config' => 'array',
         'template_config_stash' => 'array',

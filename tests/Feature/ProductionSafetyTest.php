@@ -161,7 +161,7 @@ function deployedConfig(array $over = []): void
         'services.hcaptcha.enabled' => true, 'services.hcaptcha.site_key' => 'k', 'services.hcaptcha.secret' => 's',
         'queue.default' => 'redis', 'mail.default' => 'smtp', 'mail.mailers.smtp.host' => 'smtp.resend.com',
         'mail.mailers.smtp.username' => 'resend', 'mail.mailers.smtp.password' => 'x', 'mail.from.address' => 'hola@quinvite.com',
-        'filesystems.default' => 'r2', 'filesystems.media_disk' => 'r2', 'invoicing.disk' => 'r2_private',
+        'filesystems.default' => 'r2', 'filesystems.media_disk' => 'r2', 'invoicing.disk' => 'r2_private', 'invitation.zone.originals_disk' => 'r2_private',
         'cache.default' => 'redis', 'session.driver' => 'redis', 'database.redis.default.host' => 'redis.internal', 'session.domain' => null,
         'filesystems.disks.r2' => ['driver' => 's3', 'key' => 'k', 'secret' => 's', 'endpoint' => 'https://x.r2', 'bucket' => 'b', 'url' => 'https://cdn.quinvite.com'],
         'filesystems.disks.r2_private' => ['driver' => 's3', 'key' => 'k', 'secret' => 's', 'endpoint' => 'https://x.r2', 'bucket' => 'p'],
@@ -313,4 +313,24 @@ it('keeps app:doctor --strict clean on staging with a test key and the fake driv
         ->expectsOutputToContain('NOTICE')
         ->expectsOutputToContain('No problems found.')
         ->assertSuccessful();
+});
+
+it('warns when the originals of the section photos could be public or are out of the worker\'s reach', function () {
+    $this->app['env'] = 'production';
+    deployedConfig();
+    expect(ProductionSafetyCheck::warnings())->toBe([]);
+
+    // r2_private without its own bucket falls back to the public one.
+    deployedConfig(['filesystems.disks.r2_private' => ['driver' => 's3', 'key' => 'k', 'secret' => 's', 'endpoint' => 'https://x.r2', 'bucket' => 'b']]);
+    $warnings = ProductionSafetyCheck::warnings();
+    expect($warnings)->toHaveCount(1)->and($warnings[0])->toContain('ZONE_ORIGINALS_DISK')->toContain('shares_public_bucket');
+
+    // A local disk with a real queue: the worker of another instance cannot read the uploads.
+    deployedConfig(['invitation.zone.originals_disk' => 'local']);
+    $warnings = ProductionSafetyCheck::warnings();
+    expect($warnings)->toHaveCount(1)->and($warnings[0])->toContain('local disk')->toContain('r2_private');
+
+    // With the sync queue the web process itself reads them.
+    deployedConfig(['invitation.zone.originals_disk' => 'local', 'queue.default' => 'sync']);
+    expect(implode("\n", ProductionSafetyCheck::warnings()))->not->toContain('ZONE_ORIGINALS_DISK');
 });
