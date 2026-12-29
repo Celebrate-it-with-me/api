@@ -16,13 +16,22 @@ class BlockCatalog
 
     /**
      * Sections whose `editable.json` may carry an `image` field (`bind: {section, setting: "image"}`): the cover (its own
-     * photo, `<q-cover-photo>`) and the two image zones (`<q-section-image>`, one per section). Closed list: widen it with a
+     * photo, `<q-cover-photo>`) and the image zones (`<q-section-image>`, one per section). Closed list: widen it with a
      * minor change and the block's scope.
      */
-    public const IMAGE_ZONE_SECTIONS = ['cover', 'locations', 'closing'];
+    public const IMAGE_ZONE_SECTIONS = ['cover', ...self::ZONE_SECTIONS];
 
-    /** Sections that may hold a `<q-section-image>` (the cover has its own photo block). */
-    public const ZONE_SECTIONS = ['locations', 'closing'];
+    /**
+     * Sections that may hold a `<q-section-image>` (the cover has its own photo block). Decided by the owner on 2026-12-29:
+     * the content sections and the closing; never the functional modules (rsvp, gallery, music, comments, tables,
+     * suggested music), where a photo behind would get in the way of the form or the controls. `countdown` and
+     * `save_the_date` are blocks, not section types of an invitation (`config('invitation.section_types')`), so there is no
+     * section for a photo to sit behind: they are not in the list.
+     */
+    public const ZONE_SECTIONS = ['itinerary', 'locations', 'dress_code', 'padrinos', 'closing'];
+
+    /** How a `<q-section-image>` is placed: in the flow of the section (default) or as the background of the section. */
+    public const ZONE_MODES = ['flow', 'bg'];
 
     /**
      * Sections whose behavior lives in a system block: a package that designs `sections/<type>.html` without the block
@@ -72,7 +81,7 @@ class BlockCatalog
         'suggested-music' => ['props' => ['frame' => self::FRAME, 'variant' => ['enum', ['list', 'cards']]], 'max' => 1, 'scope' => 'any'],
         'sections' => ['props' => [], 'max' => 1, 'scope' => 'layout'],
         // The picture the template places in an image zone of a section; the organizer's file never reaches the package.
-        'section-image' => ['props' => ['aspect' => ['enum', ['16:10', '4:3', '1:1', '3:4', '4:5', '21:9']], 'fit' => ['enum', ['cover', 'contain']], 'priority' => ['bool']], 'max' => 1, 'scope' => 'section:locations|closing'],
+        'section-image' => ['props' => ['aspect' => ['enum', ['16:10', '4:3', '1:1', '3:4', '4:5', '21:9']], 'fit' => ['enum', ['cover', 'contain']], 'priority' => ['bool'], 'mode' => ['enum', self::ZONE_MODES]], 'max' => 1, 'scope' => 'section:itinerary|locations|dress_code|padrinos|closing'],
     ];
 
     private const FRAME = ['enum', ['full', 'no-title', 'bare']];

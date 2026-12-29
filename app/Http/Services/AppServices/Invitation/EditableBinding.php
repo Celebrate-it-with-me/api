@@ -2,6 +2,8 @@
 
 namespace App\Http\Services\AppServices\Invitation;
 
+use App\Support\TemplatePackage\BlockCatalog;
+
 /**
  * Reads the `bind` of an `editable.json` field: the only place that knows where in `events.template_config` each field
  * lives. The app never builds a config; it sends values by field id and this class turns them into config-shaped
@@ -14,6 +16,25 @@ final class EditableBinding
 {
     /** Keys of a section that belong to the organizer, not to a package field. */
     private const OWN_SECTION_KEYS = ['enabled', 'order'];
+
+    /**
+     * Whether a field is part of the paid plan: the package says so (`plan: full`) or it is the photo behind a section,
+     * which is always paid whatever the package declares (the server decides, not the template).
+     *
+     * @param  array<string, mixed>  $field
+     */
+    public static function needsFullPlan(array $field): bool
+    {
+        return ($field['plan'] ?? 'free') === 'full' || self::isZoneImage($field);
+    }
+
+    /** A field that holds the photo behind a section (not the cover). @param array<string, mixed> $field */
+    public static function isZoneImage(array $field): bool
+    {
+        return ($field['type'] ?? null) === 'image'
+            && ($field['bind']['setting'] ?? null) === 'image'
+            && in_array($field['bind']['section'] ?? null, BlockCatalog::ZONE_SECTIONS, true);
+    }
 
     /** The config of one field value. @param array<string, mixed> $field @return array<string, mixed> */
     public function fragment(array $field, mixed $value): array
@@ -268,6 +289,11 @@ final class EditableBinding
             if (($field['bind']['setting'] ?? null) === $name || (isset($field['bind']['setting']) && $name === ($field['bind']['focus'] ?? null))) {
                 return true;
             }
+            // What the server keeps with the photo of an image zone: its processed data, its job and the veil.
+            if (($field['bind']['setting'] ?? null) === 'image' && in_array($name, SectionPhoto::EXTRA_SETTINGS, true)
+                && in_array($section, BlockCatalog::ZONE_SECTIONS, true)) {
+                return true;
+            }
         }
 
         return false;
@@ -284,7 +310,7 @@ final class EditableBinding
     public function withoutFullPlan(array $config, array $fields): array
     {
         foreach ($fields as $field) {
-            if (($field['plan'] ?? 'free') === 'full') {
+            if (self::needsFullPlan($field)) {
                 $config = $this->merge($config, $this->fragment($field, null));
             }
         }

@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Http\Services\AppServices\Invitation\SectionPhoto;
 use App\Http\Services\WhatsApp\WhatsAppService;
 
 /**
@@ -222,6 +223,15 @@ class ProductionSafetyCheck
                     $warnings[] = "$env must be set (disk \"$disk\" for $purpose).";
                 }
             }
+        }
+
+        // The originals of the section photos are not recoded (EXIF, GPS): their disk must be private and seen by the worker.
+        $problem = SectionPhoto::originalsDiskProblem();
+        $originals = (string) config('invitation.zone.originals_disk');
+        if ($problem !== null) {
+            $warnings[] = "ZONE_ORIGINALS_DISK is \"$originals\" and it is not private ($problem): photo uploads are refused. Use r2_private with its own R2_PRIVATE_BUCKET, without a public domain.";
+        } elseif ((config("filesystems.disks.$originals.driver") === 'local') && config('queue.default') !== 'sync') {
+            $warnings[] = "ZONE_ORIGINALS_DISK is \"$originals\", a local disk: a queue worker on another instance cannot read the uploads and every photo fails. Use r2_private.";
         }
 
         return $warnings;

@@ -2,6 +2,7 @@
 
 namespace App\Http\Services\Account;
 
+use App\Http\Services\AppServices\Invitation\SectionPhoto;
 use App\Models\EventPurchase;
 use App\Models\Events;
 use App\Models\Invoice;
@@ -125,6 +126,13 @@ class EventPurger
                 // Rows are already gone; a file that cannot be removed is logged (no personal data) for the next sweep.
                 Log::warning('account purge: files not removed', ['event_id' => $eventId, 'disk' => $disk, 'error' => $e->getMessage()]);
             }
+        }
+
+        // The photos waiting for the job that processes the pictures behind sections (private disk, one folder per event).
+        try {
+            SectionPhoto::originalsDisk()->deleteDirectory(trim((string) config('invitation.zone.originals_dir'), '/') . "/{$eventId}");
+        } catch (Throwable $e) {
+            Log::warning('account purge: files not removed', ['event_id' => $eventId, 'disk' => 'zone-originals', 'error' => $e->getMessage()]);
         }
     }
 }

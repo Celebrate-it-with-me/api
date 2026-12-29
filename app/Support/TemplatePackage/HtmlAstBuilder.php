@@ -73,6 +73,9 @@ class HtmlAstBuilder
     /** @var array<string, string> class or #id => 'system'|'wrapper' */
     private array $classKinds = [];
 
+    /** Whether the file placed a `<q-section-image mode="bg">`. */
+    private bool $backgroundPicture = false;
+
     /** @var array<string, true> */
     private array $ids = [];
 
@@ -119,6 +122,7 @@ class HtmlAstBuilder
         $this->usedVars = [];
         $this->usedBehaviors = [];
         $this->classKinds = [];
+        $this->backgroundPicture = false;
         $this->ids = [];
         $this->nodes = [];
         $this->stack = [];
@@ -194,6 +198,7 @@ class HtmlAstBuilder
             'classKinds' => $this->classKinds,
             'ids' => array_keys($this->ids),
             'nodes' => $this->nodes,
+            'backgroundPicture' => $this->backgroundPicture,
         ];
     }
 
@@ -499,8 +504,11 @@ class HtmlAstBuilder
             $attrs += $one;
         }
 
+        if ($name === 'section-image' && ($props['mode'] ?? null) === 'bg') {
+            $this->backgroundPicture = true;
+        }
         $this->nodes[] = ['classes' => [...$this->classList($attrs), 'inv-q', 'inv-q--' . $name], 'parent' => $this->stack === [] ? null : end($this->stack), 'text' => true];
-        $this->trackAncestry($el, $attrs, true);
+        $this->trackAncestry($el, $attrs, true, $props);
 
         return ['t' => 'q', 'name' => $name, 'props' => $props ?: new \stdClass, 'attrs' => $attrs ?: new \stdClass, 'children' => []];
     }
@@ -529,7 +537,7 @@ class HtmlAstBuilder
      * Records classes and ids of every element that is, or contains, a system block, so the CSS sanitizer can refuse to
      * hide or disable them (spec 4.3, "controles del sistema").
      */
-    private function trackAncestry(Element $el, array $attrs, bool $self = false): void
+    private function trackAncestry(Element $el, array $attrs, bool $self = false, array $props = []): void
     {
         $hasQ = $self || $this->containsBlock($el);
         if (! $hasQ) {
@@ -537,10 +545,13 @@ class HtmlAstBuilder
         }
         // The cover photo is decoration (its size and mask can be designed); every other block is a system control.
         $names = $self ? [substr($el->localName, 2)] : $this->blockNames($el);
-        $photoOnly = $names === ['cover-photo'];
+        // A picture placed as the background of its section (`mode="bg"`) is decoration like the cover photo: its container may
+        // be positioned behind the section (z-index -1..10), masked and sized.
+        $background = $self && $names === ['section-image'] && ($props['mode'] ?? null) === 'bg';
+        $photoOnly = $names === ['cover-photo'] || $background || $names === ['section-image:bg'];
         // The image zone is decoration too, but with a narrower list than the photo (no position, z-index or transform):
         // the block itself is `zone`; what only wraps it is a plain container.
-        $zoneOnly = $names === ['section-image'];
+        $zoneOnly = $names === ['section-image'] && ! $background;
         $kind = $self ? ($photoOnly ? 'photo' : ($zoneOnly ? 'zone' : 'system')) : ($photoOnly ? 'photo' : 'wrapper');
         foreach (explode(' ', (string) ($attrs['class'] ?? '')) as $c) {
             if ($c !== '') {
@@ -573,7 +584,9 @@ class HtmlAstBuilder
         foreach ($el->childNodes as $c) {
             if ($c instanceof Element) {
                 if (str_starts_with($c->localName, 'q-')) {
-                    $names[substr($c->localName, 2)] = true;
+                    $name = substr($c->localName, 2);
+                    // The background picture is told apart: what only wraps it is as free as the picture itself.
+                    $names[$name === 'section-image' && $c->getAttribute('mode') === 'bg' ? 'section-image:bg' : $name] = true;
                 }
                 foreach ($this->blockNames($c) as $n) {
                     $names[$n] = true;
@@ -771,7 +784,10 @@ class HtmlAstBuilder
 
             return null;
         }
-        if (($spec['forbidQ'] ?? false) && ($this->containsBlock($el) || str_starts_with($tag, 'q-'))) {
+        // The one exception: the container of the background photo (its only block is `<q-section-image mode="bg">`), where the
+        // engine moves just the picture layer, never the container or a control.
+        $photoOnly = $name === 'data-parallax' && ! str_starts_with($tag, 'q-') && $this->blockNames($el) === ['section-image:bg'];
+        if (! $photoOnly && ($spec['forbidQ'] ?? false) && ($this->containsBlock($el) || str_starts_with($tag, 'q-'))) {
             $this->report->error($this->file, 'behavior_scope', "{$name} no puede envolver un bloque <q-*> (movería controles del sistema).", $line);
 
             return null;

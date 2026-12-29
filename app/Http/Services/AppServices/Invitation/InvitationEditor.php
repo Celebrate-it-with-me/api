@@ -13,6 +13,7 @@ use App\Http\Services\AppServices\PackagePayload;
 use App\Http\Services\AppServices\TemplateCatalog;
 use App\Http\Services\Logger\EventActivityLogger;
 use App\Http\Services\Payments\PurchaseService;
+use App\Jobs\ProcessSectionPhoto;
 use App\Models\Events;
 use App\Models\Guest;
 use App\Models\InvitationTemplate;
@@ -23,6 +24,8 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -75,9 +78,30 @@ class InvitationEditor
             'groups' => $this->groups($ctx),
             'fields' => array_map(fn (array $f) => $this->fieldPayload($f, $ctx, $config, $unlocked, $pinned, $event), $ctx['fields']),
             'sections' => $this->sectionsPayload($event, $ctx['content'], $config),
+            'images' => $this->imagesSummary($event, $ctx, $config),
             'previewToken' => null,
             'savedAt' => $event->updated_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * The photos behind sections of the event: how many of the allowed ones it uses, and the ones the active template has no
+     * field for (`orphans`: they stay with the event and count against the limit until the organizer removes them).
+     *
+     * @return array{max: int, used: int, orphans: list<array<string, mixed>>}
+     */
+    private function imagesSummary(Events $event, array $ctx, array $config): array
+    {
+        $declared = collect($ctx['fields'])
+            ->filter(fn ($f) => ($f['type'] ?? null) === 'image' && ($f['bind']['setting'] ?? null) === 'image')
+            ->map(fn ($f) => $f['bind']['section'] ?? null)->all();
+        $used = SectionPhoto::used($config, $event->id);
+        $orphans = [];
+        foreach (array_diff($used, $declared) as $section) {
+            $orphans[] = ['section' => $section] + (SectionPhoto::editorValue(SectionPhoto::settings($config, $section), $event->id, $section) ?? []);
+        }
+
+        return ['max' => (int) config('invitation.zone.max_photos'), 'used' => count($used), 'orphans' => $orphans];
     }
 
     /** @return list<array<string, mixed>> `data` of `GET invitation/templates` */
@@ -646,57 +670,162 @@ class InvitationEditor
 
     // ---------------------------------------------------------------- image zones
 
+    /** Room kept in the 16 KB config for what the job adds when it finishes (path, ThumbHash, tone), so it can always finish. */
+    private const JOB_RESERVE_BYTES = 400;
+
     /**
-     * Uploads the picture of an image zone (`locations`, `closing`): the field is one of the active package's image
-     * fields, and the file goes through the same checks and re-encoding as the cover photo, into the zone's own folder.
+     * Receives the photo of an image zone (a photo behind a section): the field is one of the active package's image fields,
+     * the file goes through the same checks as the cover photo, waits in a private disk and is processed by a queued job
+     * (`ProcessSectionPhoto`). The answer comes at once, with the section in `processing`; the previous photo stays until the
+     * new one is ready. At most `invitation.zone.max_photos` sections of an event hold a photo; the cover does not count.
      *
-     * @return array{url: string, thumbUrl: string, width: int, height: int, focus: ?string, bytes: int}
+     * The first photo of an event needs `rights_accepted` (the organizer says they may use the photos): 422 `rights_required`
+     * otherwise; who and when are kept in `events.photo_rights_accepted_*`. The disk of the originals must be private (503
+     * `storage_unavailable` when it is not, nothing is written).
+     *
+     * @return array{status: string, jobId: string, field: string, focus: ?string}
      */
-    public function storeImage(Events $event, User $actor, string $fieldId, ?UploadedFile $file, ?string $focus): array
+    public function storeImage(Events $event, User $actor, string $fieldId, ?UploadedFile $file, ?string $focus, bool $rightsAccepted = false): array
     {
         $this->assertWritable($event);
         $field = $this->zoneField($this->context($event)['fields'], $fieldId);
         $section = (string) $field['bind']['section'];
-        if (($field['plan'] ?? 'free') === 'full' && ! $this->purchases->isUnlocked($event)) {
-            throw InvitationError::forbidden('plan_required', 'Esta personalización es parte del evento completo.');
-        }
+        $this->assertPaid($event);
         if ($focus !== null && preg_match('/^\d{1,3}% \d{1,3}%$/', $focus) !== 1) {
             throw ValidationException::withMessages(['focus' => ['invalid_focus']]);
         }
+        if ($event->photo_rights_accepted_at === null && ! $rightsAccepted) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'Confirma que tienes derecho a usar estas fotos.',
+                'code' => 'rights_required',
+                'errors' => ['rights_accepted' => ['rights_required']],
+            ], 422));
+        }
+        // Before the file is read: a fifth photo is refused whatever it holds.
+        $this->assertRoom($event->template_config ?? [], $event->id, $section);
 
-        $stored = $this->cover->store($event->id, $file, (int) ($field['minWidth'] ?? 0), $focus, $section);
-        $previous = null;
+        $checked = $this->cover->inspect($file, (int) ($field['minWidth'] ?? 0), (int) config('invitation.zone.max_pixels'));
+        $jobId = strtolower((string) Str::ulid());
+        $original = SectionPhoto::originalPath($event->id, $jobId);
         try {
-            DB::transaction(function () use ($event, $field, $stored, $focus, &$previous) {
+            SectionPhoto::originalsDisk()->put($original, $checked['bytes']);
+        } catch (\RuntimeException $e) {
+            // The disk of the originals is public or missing (a deployment mistake): refuse before writing anything.
+            Log::error('section_photo_originals_disk', ['problem' => $e->getMessage()]);
+            throw InvitationError::make(503, 'storage_unavailable', 'No podemos guardar fotos ahora mismo. Inténtalo más tarde.');
+        }
+        unset($checked['bytes']);
+
+        $previousJob = null;
+        try {
+            DB::transaction(function () use ($event, $actor, $field, $section, $jobId, $focus, $rightsAccepted, &$previousJob) {
                 $row = Events::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
-                $previous = $this->coverOverride($row->template_config ?? [], $field);
-                $config = $this->binding->merge($row->template_config ?? [], $this->binding->fragment($field, CoverPhoto::PREFIX . $stored['path']));
-                $config = $this->binding->merge($config, $this->binding->focusFragment($field, $focus));
-                if (strlen((string) json_encode($config)) > self::CONFIG_MAX_BYTES) {
+                $config = $row->template_config ?? [];
+                // Again with the row locked: two uploads at once cannot both take the last place.
+                $this->assertRoom($config, $event->id, $section);
+                $previousJob = SectionPhoto::settings($config, $section)['imageJob']['id'] ?? null;
+                $config = $this->binding->merge($config, ['sections' => [['type' => $section, 'settings' => [
+                    'imageJob' => ['id' => $jobId, 'status' => 'processing', 'at' => time()],
+                    (string) ($field['bind']['focus'] ?? 'focus') => $focus,
+                ]]]]);
+                if (strlen((string) json_encode($config)) + self::JOB_RESERVE_BYTES > self::CONFIG_MAX_BYTES) {
                     throw ValidationException::withMessages(['fields' => ['config_too_large']]);
                 }
                 $row->template_config = $config;
+                if ($row->photo_rights_accepted_at === null && $rightsAccepted) {
+                    $row->forceFill(['photo_rights_accepted_at' => now(), 'photo_rights_accepted_by' => $actor->id]);
+                }
                 $row->save();
             });
         } catch (\Throwable $e) {
-            $this->cover->delete($stored['path']);
+            $this->dropOriginal($original);
+            throw $e;
+        }
+        try {
+            ProcessSectionPhoto::dispatch($event->id, $section, $jobId);
+        } catch (\Throwable $e) {
+            // The queue is down: the section would stay `processing` for nobody. It says `failed`, the place is free.
+            app(SectionPhotoProcessor::class)->fail($event->id, $section, $jobId, 'queue_unavailable');
             throw $e;
         }
 
-        // Only now, with the new picture saved, the old one goes.
-        if (is_string($previous) && ($old = CoverPhoto::pathFor($previous, $event->id, $section)) !== null) {
-            $this->cover->delete($old);
+        if (is_string($previousJob) && preg_match(SectionPhoto::JOB_ID, $previousJob) === 1) {
+            // The job of the upload this one replaces will find it is no longer the current one; its file is not needed.
+            $this->dropOriginal(SectionPhoto::originalPath($event->id, $previousJob));
         }
         $event->refresh()->unsetRelation('template');
         // Only the id of the field, never the path.
         EventActivityLogger::log($event->id, 'invitation_image_uploaded', $actor, $event, ['field' => $fieldId]);
 
-        return $this->cover->urls($stored['path']) + [
-            'width' => $stored['width'],
-            'height' => $stored['height'],
-            'focus' => $focus,
-            'bytes' => $stored['bytes'],
+        return ['status' => 'processing', 'jobId' => $jobId, 'field' => $fieldId, 'focus' => $focus];
+    }
+
+    /**
+     * Where the processing of a zone photo stands: `none | processing | ready | failed`, with the editor value of the field
+     * (the photo, its ThumbHash and tone; `error` when it failed).
+     *
+     * @return array{field: string, status: string, value: ?array<string, mixed>, code?: string}
+     */
+    public function imageStatus(Events $event, string $fieldId): array
+    {
+        $field = $this->zoneField($this->context($event)['fields'], $fieldId);
+        $section = (string) $field['bind']['section'];
+        $settings = SectionPhoto::settings($event->template_config ?? [], $section);
+
+        $status = SectionPhoto::status($settings, $event->id, $section);
+        $status = [
+            'field' => $fieldId,
+            'status' => $status,
+            'value' => SectionPhoto::editorValue($settings, $event->id, $section),
         ];
+        if ($status['status'] === 'failed') {
+            $status['code'] = (string) ($settings['imageJob']['code'] ?? 'processing_failed');
+        }
+
+        return $status;
+    }
+
+    /**
+     * Changes the focus and/or the veil of a zone photo that is there (or being processed). The keys that are not sent stay.
+     *
+     * @param  array<string, mixed>  $input  `focus`: `"NN% NN%"` | null; `veil`: `soft|medium|strong` | null
+     * @return array{field: string, status: string, value: ?array<string, mixed>, code?: string}
+     */
+    public function updateImage(Events $event, User $actor, string $fieldId, array $input): array
+    {
+        $this->assertWritable($event);
+        $field = $this->zoneField($this->context($event)['fields'], $fieldId);
+        $section = (string) $field['bind']['section'];
+        $this->assertPaid($event);
+        $settings = [];
+        if (array_key_exists('focus', $input)) {
+            if ($input['focus'] !== null && (! is_string($input['focus']) || preg_match('/^\d{1,3}% \d{1,3}%$/', $input['focus']) !== 1)) {
+                throw ValidationException::withMessages(['focus' => ['invalid_focus']]);
+            }
+            $settings[(string) ($field['bind']['focus'] ?? 'focus')] = $input['focus'];
+        }
+        if (array_key_exists('veil', $input)) {
+            if ($input['veil'] !== null && ! in_array($input['veil'], SectionPhoto::VEILS, true)) {
+                throw ValidationException::withMessages(['veil' => ['invalid_veil']]);
+            }
+            $settings['veil'] = $input['veil'];
+        }
+        if ($settings === []) {
+            throw ValidationException::withMessages(['focus' => ['required']]);
+        }
+
+        DB::transaction(function () use ($event, $section, $settings) {
+            $row = Events::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+            $config = $row->template_config ?? [];
+            if (SectionPhoto::status(SectionPhoto::settings($config, $section), $event->id, $section) === 'none') {
+                throw InvitationError::notFound('image_not_found', 'Esta sección no tiene foto.');
+            }
+            $row->template_config = $this->binding->merge($config, ['sections' => [['type' => $section, 'settings' => $settings]]]);
+            $row->save();
+        });
+        $event->refresh()->unsetRelation('template');
+
+        return $this->imageStatus($event, $fieldId);
     }
 
     /** Removes the picture of an image zone (files and values). Nothing to remove is not an error. */
@@ -704,24 +833,91 @@ class InvitationEditor
     {
         $this->assertWritable($event);
         $field = $this->zoneField($this->context($event)['fields'], $fieldId);
-        $section = (string) $field['bind']['section'];
-        $previous = null;
+        $this->removeSection($event, $actor, (string) $field['bind']['section'], $fieldId);
+    }
 
-        DB::transaction(function () use ($event, $field, &$previous) {
+    /**
+     * Removes the photo of a section whatever the template: a photo can outlive the field that showed it (the organizer
+     * changed template), and it still counts against the limit until it is removed.
+     */
+    public function removeSectionImage(Events $event, User $actor, string $section): void
+    {
+        $this->assertWritable($event);
+        if (! in_array($section, CoverPhoto::ZONE_SECTIONS, true)) {
+            throw InvitationError::notFound('field_not_found', 'Esa sección no admite foto de fondo.');
+        }
+        $this->removeSection($event, $actor, $section, null);
+    }
+
+    private function removeSection(Events $event, User $actor, string $section, ?string $fieldId): void
+    {
+        $previous = null;
+        $job = null;
+        DB::transaction(function () use ($event, $section, &$previous, &$job) {
             $row = Events::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             $config = $row->template_config ?? [];
-            $previous = $this->coverOverride($config, $field);
-            $config = $this->binding->merge($config, $this->binding->fragment($field, null));
-            $config = $this->binding->merge($config, $this->binding->focusFragment($field, null));
+            $settings = SectionPhoto::settings($config, $section);
+            $previous = is_string($settings['image'] ?? null) ? $settings['image'] : null;
+            $job = $settings['imageJob']['id'] ?? null;
+            $config = $this->binding->merge($config, ['sections' => [['type' => $section, 'settings' => [
+                'image' => null, 'focus' => null, 'imageMeta' => null, 'imageJob' => null, 'veil' => null,
+            ]]]]);
             $row->template_config = $config === [] ? null : $config;
             $row->save();
         });
 
-        if (is_string($previous) && ($old = CoverPhoto::pathFor($previous, $event->id, $section)) !== null) {
-            $this->cover->delete($old);
-            EventActivityLogger::log($event->id, 'invitation_image_removed', $actor, $event, ['field' => $fieldId]);
+        // The config is already changed: a disk that fails now must not turn the answer into a 500 (the files are swept later).
+        $removed = false;
+        try {
+            if (is_string($previous) && ($old = CoverPhoto::pathFor($previous, $event->id, $section)) !== null) {
+                $this->cover->delete($old);
+                $removed = true;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('section_photo_cleanup_failed', ['event' => $event->id, 'section' => $section, 'error' => $e::class]);
+            $removed = true;
+        }
+        if (is_string($job) && preg_match(SectionPhoto::JOB_ID, $job) === 1) {
+            // The job that was still running will find it is not the current one and make nothing.
+            $this->dropOriginal(SectionPhoto::originalPath($event->id, $job));
+            $removed = true;
+        }
+        if ($removed) {
+            EventActivityLogger::log($event->id, 'invitation_image_removed', $actor, $event, ['field' => $fieldId ?? "section:{$section}"]);
         }
         $event->refresh()->unsetRelation('template');
+    }
+
+    /** Deletes an original waiting in the private disk; a disk that fails is logged, not raised (the sweep takes it later). */
+    private function dropOriginal(string $path): void
+    {
+        try {
+            SectionPhoto::originalsDisk()->delete($path);
+        } catch (\Throwable $e) {
+            Log::warning('section_photo_cleanup_failed', ['error' => $e::class]);
+        }
+    }
+
+    /** A photo behind a section is paid whatever the package declares: 403 `plan_required` otherwise. */
+    private function assertPaid(Events $event): void
+    {
+        if (! $this->purchases->isUnlocked($event)) {
+            throw InvitationError::forbidden('plan_required', 'Esta personalización es parte del evento completo.');
+        }
+    }
+
+    /** 422 `photo = zone_limit` when the event already has the most photos behind sections and this section is not one of them. */
+    private function assertRoom(array $config, int $eventId, string $section): void
+    {
+        $others = array_diff(SectionPhoto::used($config, $eventId), [$section]);
+        if (count($others) >= (int) config('invitation.zone.max_photos')) {
+            // `code` at the top as well as `errors.photo[0]`: the editor reads either.
+            throw new HttpResponseException(response()->json([
+                'message' => 'Ya usas el máximo de fotos de fondo.',
+                'code' => 'zone_limit',
+                'errors' => ['photo' => ['zone_limit']],
+            ], 422));
+        }
     }
 
     /**
@@ -1037,7 +1233,8 @@ class InvitationEditor
     /** @return array<string, mixed> */
     private function fieldPayload(array $field, array $ctx, array $config, bool $unlocked, bool $pinned, Events $event): array
     {
-        $locked = ($field['plan'] ?? 'free') === 'full' && ! $unlocked;
+        $paid = EditableBinding::needsFullPlan($field);
+        $locked = $paid && ! $unlocked;
         $type = $field['type'] ?? null;
         $base = array_filter([
             'id' => $field['id'],
@@ -1045,7 +1242,7 @@ class InvitationEditor
             'group' => $field['group'] ?? null,
             'label' => $field['label'] ?? null,
             'help' => $field['help'] ?? null,
-            'plan' => $field['plan'] ?? 'free',
+            'plan' => $paid ? 'full' : 'free',
             'locked' => $locked,
             'required' => (bool) ($field['required'] ?? false),
             'aspect' => $field['aspect'] ?? null,
@@ -1071,6 +1268,12 @@ class InvitationEditor
         $bind = (array) ($field['bind'] ?? []);
         $theme = (array) ($ctx['content']['theme'] ?? []);
         $override = (array) ($config['theme'] ?? []);
+
+        if (($field['type'] ?? null) === 'image' && in_array($bind['section'] ?? null, CoverPhoto::ZONE_SECTIONS, true)) {
+            $value = SectionPhoto::editorValue(SectionPhoto::settings($config, (string) $bind['section']), $event->id, (string) $bind['section']);
+
+            return [$value, null, $value === null];
+        }
 
         if (($field['type'] ?? null) === 'image') {
             $stored = $this->coverOverride($config, $field);

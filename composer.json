@@ -21,6 +21,7 @@
         "sabberworm/php-css-parser": "^9.5",
         "simplesoftwareio/simple-qrcode": "^4.2",
         "spatie/laravel-permission": "^8.0",
+        "srwiez/thumbhash": "^1.6",
         "stripe/stripe-php": "^22.1"
     },
     "require-dev": {

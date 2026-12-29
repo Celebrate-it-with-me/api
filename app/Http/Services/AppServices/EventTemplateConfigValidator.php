@@ -5,6 +5,7 @@ namespace App\Http\Services\AppServices;
 use App\Models\Events;
 use App\Models\InvitationTemplateVersion;
 use App\Models\TemplatePackage;
+use App\Support\TemplatePackage\BlockCatalog;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\ValidationException;
 
@@ -117,6 +118,11 @@ class EventTemplateConfigValidator
             return;
         }
         foreach ($settings as $key => $value) {
+            if (in_array($key, Invitation\SectionPhoto::EXTRA_SETTINGS, true)) {
+                $this->zoneExtra($key, $value, $type, $fields, "{$at}.{$key}");
+
+                continue;
+            }
             $field = $this->find($fields, fn ($f) => ($f['bind']['section'] ?? null) === $type
                 && (($f['bind']['setting'] ?? null) === $key || ($key === 'focus' && ($f['bind']['focus'] ?? null) === 'focus')));
             if ($field === null) {
@@ -134,6 +140,40 @@ class EventTemplateConfigValidator
                 // another site.
                 $this->errors["{$at}.{$key}"] = 'invalid_type';
             }
+        }
+    }
+
+    /**
+     * What the server saves next to the photo of an image zone: the data its job measured, the job itself and the veil. The
+     * organizer's PATCH cannot carry them (no field binds them); they are checked here because a stored config is validated
+     * whole.
+     *
+     * @param  array<int, mixed>  $fields
+     */
+    private function zoneExtra(string $key, mixed $value, string $type, array $fields, string $at): void
+    {
+        $field = $this->find($fields, fn ($f) => ($f['bind']['section'] ?? null) === $type && ($f['bind']['setting'] ?? null) === 'image');
+        if ($field === null || ! in_array($type, BlockCatalog::ZONE_SECTIONS, true)) {
+            $this->errors[$at] = 'unknown_field';
+
+            return;
+        }
+        $this->touched[] = $field;
+        $ok = match ($key) {
+            'veil' => in_array($value, Invitation\SectionPhoto::VEILS, true),
+            'imageJob' => is_array($value) && array_diff(array_keys($value), ['id', 'status', 'code', 'at']) === []
+                && is_string($value['id'] ?? null) && preg_match(Invitation\SectionPhoto::JOB_ID, $value['id']) === 1
+                && in_array($value['status'] ?? null, ['processing', 'failed'], true)
+                && (! isset($value['at']) || (is_int($value['at']) && $value['at'] > 0))
+                && (! isset($value['code']) || (is_string($value['code']) && preg_match('/^[a-z_]{1,32}$/', $value['code']) === 1)),
+            default => is_array($value) && array_diff(array_keys($value), ['th', 'tone', 'lum', 'avif']) === []
+                && is_string($value['th'] ?? null) && preg_match(Invitation\SectionPhoto::THUMBHASH, $value['th']) === 1
+                && in_array($value['tone'] ?? null, ['light', 'dark'], true)
+                && is_int($value['lum'] ?? null) && $value['lum'] >= 0 && $value['lum'] <= 100
+                && is_bool($value['avif'] ?? null),
+        };
+        if (! $ok) {
+            $this->errors[$at] = 'invalid_type';
         }
     }
 

@@ -578,7 +578,7 @@ class InvitationService
     }
 
     /**
-     * The image fields a package declares for image zones, by section type (`locations`, `closing`). A section whose
+     * The image fields a package declares for image zones, by section type (`BlockCatalog::ZONE_SECTIONS`). A section whose
      * template has no such field shows no picture, whatever the event keeps in its config.
      *
      * @return array<string, array<string, mixed>>
@@ -598,9 +598,10 @@ class InvitationService
     }
 
     /**
-     * `image` of a section with an image zone: `{url, thumbUrl, width, height, focus, alt}`. Only when the template
-     * declares the zone and the event holds a valid picture of its own for it (the plan was applied to the config by
-     * the caller); otherwise the key is absent and the section draws as it always did.
+     * `image` of a section with an image zone (see `SectionPhoto::publicImage`): the sizes (`srcset`), the placeholder
+     * (`thumbhash`), the measured `tone`, `focus`, `veil`, `width`, `height` and `alt`. Only when the template declares the
+     * zone and the event holds a processed picture of its own for it (the plan was applied to the config by the caller);
+     * otherwise the key is absent and the section draws as it always did.
      *
      * @param  array<string, array<string, mixed>>  $zones
      * @return array{image?: array<string, mixed>}
@@ -608,25 +609,16 @@ class InvitationService
     private function zoneImage(array $section, Events $event, array $zones, string $locale): array
     {
         $type = $section['type'];
-        $value = $section['settings']['image'] ?? null;
-        if (! isset($zones[$type]) || ! is_string($value)) {
+        if (! isset($zones[$type]) || ! is_array($section['settings'] ?? null)) {
             return [];
         }
-        $path = Invitation\CoverPhoto::pathFor($value, $event->id, $type);
-        $size = $path === null ? null : Invitation\CoverPhoto::dimensions($path);
-        if ($path === null || $size === null) {
+        $image = Invitation\SectionPhoto::publicImage($section['settings'], $event->id, $type);
+        if ($image === null) {
             return [];
         }
-        $urls = app(Invitation\CoverPhoto::class)->urls($path);
-        $focus = $section['settings']['focus'] ?? null;
         $alt = $this->localized($zones[$type]['alt'] ?? null, $locale);
 
-        return ['image' => $urls + [
-            'width' => $size['width'],
-            'height' => $size['height'],
-            'focus' => is_string($focus) && preg_match('/^\d{1,3}% \d{1,3}%$/', $focus) === 1 ? $focus : null,
-            'alt' => is_string($alt) ? $alt : '',
-        ]];
+        return ['image' => $image + ['alt' => is_string($alt) ? $alt : '']];
     }
 
     /**
