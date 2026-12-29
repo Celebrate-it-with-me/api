@@ -1691,6 +1691,76 @@ describe('image zones', function () {
         $processor->fail(999999, 'closing', strtolower((string) Str::ulid()));
     });
 
+    it('fails the section when the upload that waited cannot be read as a picture', function () {
+        Queue::fake();
+        [$event, $m] = zoneEvent();
+        $jobId = zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertStatus(202)->json('data.jobId');
+        Storage::disk('local')->put("zone-originals/{$event->id}/{$jobId}", 'not a picture');
+
+        zoneRunJobs();
+
+        expect(zoneSettings($event, 'closing')['imageJob'])->toMatchArray(['status' => 'failed', 'code' => 'processing_failed'])
+            ->and(Storage::disk('local')->allFiles())->toBe([])->and(Storage::disk('event-media')->allFiles())->toBe([]);
+    });
+
+    it('throws away what it made when the photo is removed while it was being made', function () {
+        Queue::fake();
+        [$event, $m] = zoneEvent();
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg(1800, 900))->assertStatus(202);
+        $written = [];
+        $disk = Mockery::mock(\Illuminate\Contracts\Filesystem\Filesystem::class)->shouldIgnoreMissing();
+        $disk->shouldReceive('put')->andReturnUsing(function ($path) use ($event, &$written) {
+            $written[] = $path;
+            // The organizer removes the photo right after the first file is written.
+            Events::query()->whereKey($event->id)->update(['template_config' => null]);
+
+            return true;
+        });
+        $deleted = [];
+        $disk->shouldReceive('delete')->andReturnUsing(function ($paths) use (&$deleted) {
+            $deleted = array_merge($deleted, (array) $paths);
+
+            return true;
+        });
+        Storage::set('event-media', $disk);
+
+        zoneRunJobs();
+
+        expect($written)->not->toBe([])->and(array_diff($written, $deleted))->toBe([])->and($event->fresh()->template_config)->toBeNull();
+    });
+
+    it('puts the job on the queue the config names', function () {
+        config(['invitation.zone.queue' => 'photos']);
+        Queue::fake();
+        [$event, $m] = zoneEvent();
+
+        zoneUpload($this, $event, $m['owner'], 'closing_image', edJpeg())->assertStatus(202);
+
+        Queue::assertPushedOn('photos', ProcessSectionPhoto::class);
+    });
+
+    it('makes room in memory for a big picture before decoding it', function () {
+        $before = ini_get('memory_limit');
+        ini_set('memory_limit', '200M');
+        try {
+            app(CoverPhoto::class)->reserveMemory(6000, 5000);
+            expect((int) ini_get('memory_limit'))->toBeGreaterThan(200);
+        } finally {
+            ini_set('memory_limit', $before);
+        }
+    });
+
+    it('does not fail a purge when the waiting uploads cannot be removed', function () {
+        [$event] = zoneEvent();
+        $disk = Mockery::mock(\Illuminate\Contracts\Filesystem\Filesystem::class)->shouldIgnoreMissing();
+        $disk->shouldReceive('deleteDirectory')->andThrow(new RuntimeException('disk down'));
+        Storage::set('local', $disk);
+
+        app(EventPurger::class)->purge($event);
+
+        expect(Events::query()->whereKey($event->id)->exists())->toBeFalse();
+    });
+
     it('writes every file with a versioned name and an immutable cache header', function () {
         Queue::fake();
         [$event, $m] = zoneEvent();
