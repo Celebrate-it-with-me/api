@@ -38,13 +38,15 @@ final class ReportCodes
         // wave 7 (guard hardening): containers of blocks, states, music, fast animations, declared contrast
         'block_container_property', 'block_container_too_small', 'state_selector_property', 'behavior_on_music',
         'animation_too_fast', 'low_contrast_declared',
+        // cover entrance (data-entrance / data-entrance-role)
+        'entrance_unknown', 'entrance_outside_cover', 'entrance_role_invalid', 'entrance_role_orphan', 'entrance_role_duplicate',
     ];
 
     /** Warnings never block. */
     public const WARNINGS = [
         'unused_file', 'budget_exceeded', 'first_fold_budget', 'field_removed', 'variant_removed', 'ignored_file',
         'empty_css', 'third_party_marks_declared', 'css_costly_property', 'contrast_low', 'img_size_missing', 'heading_order',
-        'section_without_block', 'module_block_missing', 'editable_zone_without_block', 'zone_image_without_field', 'zone_bg_without_veil', 'zone_image_plan_missing', 'zone_veil_transparent',
+        'section_without_block', 'module_block_missing', 'editable_zone_without_block', 'zone_image_without_field', 'zone_bg_without_veil', 'zone_image_plan_missing', 'zone_veil_transparent', 'entrance_curtain_missing',
     ];
 
     public static function isError(string $code): bool
