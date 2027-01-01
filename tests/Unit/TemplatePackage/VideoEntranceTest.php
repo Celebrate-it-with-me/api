@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Services\Admin\Templates\Packages\PackageFiles;
 use App\Support\TemplatePackage\Limits;
 use App\Support\TemplatePackage\TemplatePackageValidator;
 use Tests\Unit\TemplatePackage\PackageBuilder;
@@ -118,4 +119,9 @@ it('does not let the html draw a video', function () {
     $r = videoPackage([], '<div data-entrance="video"><img src="assets/video/opening.mp4" alt="" width="1" height="1"></div>')->validate();
 
     expect(PackageBuilder::errors($r))->toContain('html_url_forbidden');
+});
+
+it('serves both containers with their video content type', function () {
+    expect(PackageFiles::mime('assets/video/opening.mp4'))->toBe('video/mp4')
+        ->and(PackageFiles::mime('assets/video/opening.webm'))->toBe('video/webm');
 });
