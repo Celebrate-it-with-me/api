@@ -52,6 +52,7 @@ class PackagePayload
 
         try {
             $cssUrl = $fragment['hasCss'] ? $this->files->url($fragment['folder'] . '/theme.css') : null;
+            $entrance = $this->entranceUrls($fragment);
         } catch (MissingPackagesUrl $e) {
             // No origin for the files: the invitation falls back to Classic instead of pointing at the API (W6-08).
             report($e);
@@ -67,6 +68,8 @@ class PackagePayload
                 'hash' => $fragment['hash'],
                 'engineMin' => $fragment['engineMin'],
                 'cssUrl' => $cssUrl,
+                // Video entrance of the cover (absolute URLs); null when the package has none.
+                'entrance' => $entrance,
                 // Files to preload (fonts of the package, at most 6): the @font-face rules themselves are in the css.
                 'preload' => array_slice(array_map(
                     fn (string $file) => ['url' => $this->files->url($fragment['folder'] . '/' . $file), 'as' => 'font', 'type' => 'font/woff2'],
@@ -79,6 +82,26 @@ class PackagePayload
                 'templates' => $fragment['sections'] === [] ? (object) [] : $fragment['sections'],
             ],
             'sections' => $fragment['sections'],
+        ];
+    }
+
+    /** @return array{type: string, video: array{mp4: string, webm: ?string, poster: string, glow: ?string}}|null */
+    private function entranceUrls(array $fragment): ?array
+    {
+        $video = $fragment['entrance']['video'] ?? null;
+        if ($video === null) {
+            return null;
+        }
+        $url = fn (string $file) => $this->files->url($fragment['folder'] . '/' . $file);
+
+        return [
+            'type' => 'video',
+            'video' => [
+                'mp4' => $url($video['mp4']),
+                'webm' => isset($video['webm']) ? $url($video['webm']) : null,
+                'poster' => $url($video['poster']),
+                'glow' => $video['glow'] ?? null,
+            ],
         ];
     }
 
@@ -138,6 +161,7 @@ class PackagePayload
             'engineMin' => (int) $p['engine_min'],
             'folder' => $folder ?? "{$p['slug']}/{$p['semver']}-" . substr($p['content_hash'], 0, 16),
             'hasCss' => in_array('theme.css', array_column($p['files'], 'path'), true),
+            'entrance' => $p['manifest']['entrance'] ?? null,
             'fontFiles' => array_values(array_unique(array_merge(...array_column($fonts, 'files') ?: [[]]))),
             'strings' => $p['strings'] ?? (object) [],
             'layout' => $p['ast']['layout'] ?? null,

@@ -1465,6 +1465,12 @@ class CssSanitizer
 
             return;
         }
+        // The clip is fetched only after the tap and is outside the weight budgets: nothing may load it with the page.
+        if (str_starts_with($path, 'assets/video/') || preg_match('/\.(mp4|webm)$/i', $path)) {
+            $this->report->error($this->file, 'css_url_external', 'url() no admite vídeos: el de la entrada se declara en manifest.entrance.', $line, $path);
+
+            return;
+        }
         if (! isset($this->assets[$path])) {
             $this->report->error($this->file, 'css_url_external', 'url() apunta a un archivo que no existe en el paquete.', $line, $path);
 

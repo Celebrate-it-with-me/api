@@ -70,6 +70,14 @@ class HtmlAstBuilder
     /** @var array<string, true> */
     private array $usedBehaviors = [];
 
+    /** The `data-entrance` value found in this file (null when none) and how many times each unique role appeared. */
+    private ?string $entrance = null;
+
+    private int $entranceCount = 0;
+
+    /** @var array<string, int> */
+    private array $entranceRoles = [];
+
     /** @var array<string, string> class or #id => 'system'|'wrapper' */
     private array $classKinds = [];
 
@@ -121,6 +129,9 @@ class HtmlAstBuilder
         $this->usedAssets = [];
         $this->usedVars = [];
         $this->usedBehaviors = [];
+        $this->entrance = null;
+        $this->entranceCount = 0;
+        $this->entranceRoles = [];
         $this->classKinds = [];
         $this->backgroundPicture = false;
         $this->ids = [];
@@ -187,6 +198,10 @@ class HtmlAstBuilder
             $report->error($file, 'section_block_required', 'sections/rsvp.html debe contener exactamente un <q-rsvp>.');
 
             return null;
+        }
+
+        if ($this->entrance === 'jardin' && ! isset($this->entranceRoles['curtain-left'], $this->entranceRoles['curtain-right'])) {
+            $report->warning($file, 'entrance_curtain_missing', 'data-entrance="jardin" espera data-entrance-role="curtain-left" y "curtain-right": sin ellas la apertura no tiene cortinas.');
         }
 
         return [
@@ -717,6 +732,9 @@ class HtmlAstBuilder
         if ($name === 'data-if') {
             return $this->conditional($value, $isQ, $el, $line);
         }
+        if (isset(BlockCatalog::BEHAVIORS[$name]['entrance'])) {
+            return $name === 'data-entrance' ? $this->entrance($value, $tag, $isQ, $line) : $this->entranceRole($value, $tag, $isQ, $el, $line);
+        }
         if (isset(BlockCatalog::BEHAVIORS[$name])) {
             return $this->behavior($name, $value, $tag, $el, $line);
         }
@@ -811,6 +829,58 @@ class HtmlAstBuilder
         return $value;
     }
 
+    /** `data-entrance`: one per package, on a plain container inside the cover section, from the closed catalog. */
+    private function entrance(string $value, string $tag, bool $isQ, ?int $line): mixed
+    {
+        if ($isQ || ! in_array($tag, BlockCatalog::ENTRANCE_TAGS, true)) {
+            $this->report->error($this->file, 'behavior_scope', 'data-entrance solo se admite en: ' . implode(', ', BlockCatalog::ENTRANCE_TAGS) . ' (nunca en un bloque <q-*>).', $line, $tag);
+
+            return null;
+        }
+        if (! in_array($value, BlockCatalog::ENTRANCES, true)) {
+            $this->report->error($this->file, 'entrance_unknown', 'Entrada desconocida. Admitidas: ' . implode(', ', BlockCatalog::ENTRANCES) . '.', $line, $value);
+
+            return null;
+        }
+        if ($this->kind !== 'section' || $this->sectionType !== 'cover' || $this->entranceCount > 0) {
+            $this->report->error($this->file, 'entrance_outside_cover', 'data-entrance va una sola vez, en sections/cover.html.', $line);
+
+            return null;
+        }
+        $this->entranceCount++;
+        $this->entrance = $value;
+        $this->usedBehaviors['data-entrance=' . $value] = true;
+
+        return $value;
+    }
+
+    /** `data-entrance-role`: a piece of the entrance; needs a `data-entrance` ancestor and some roles are unique. */
+    private function entranceRole(string $value, string $tag, bool $isQ, Element $el, ?int $line): mixed
+    {
+        if ($isQ || ! in_array($tag, BlockCatalog::ENTRANCE_ROLE_TAGS, true) || ! in_array($value, BlockCatalog::ENTRANCE_ROLES, true)) {
+            $this->report->error($this->file, 'entrance_role_invalid', 'data-entrance-role: valor desconocido o elemento no permitido (' . implode(', ', BlockCatalog::ENTRANCE_ROLE_TAGS) . '; nunca <q-*>).', $line, $value);
+
+            return null;
+        }
+        $parent = $el->parentNode;
+        while ($parent instanceof Element && ! $parent->hasAttribute('data-entrance')) {
+            $parent = $parent->parentNode;
+        }
+        if (! $parent instanceof Element) {
+            $this->report->error($this->file, 'entrance_role_orphan', 'data-entrance-role necesita un ancestro con data-entrance.', $line, $value);
+
+            return null;
+        }
+        if (in_array($value, BlockCatalog::ENTRANCE_UNIQUE_ROLES, true) && isset($this->entranceRoles[$value])) {
+            $this->report->error($this->file, 'entrance_role_duplicate', "data-entrance-role=\"{$value}\" solo puede aparecer una vez.", $line, $value);
+
+            return null;
+        }
+        $this->entranceRoles[$value] = ($this->entranceRoles[$value] ?? 0) + 1;
+
+        return $value;
+    }
+
     /** `data-if="path"`: draws the element only when the variable is not empty. Never on or around a system block. */
     private function conditional(string $value, bool $isQ, Element $el, ?int $line): mixed
     {
@@ -853,6 +923,11 @@ class HtmlAstBuilder
     {
         if (! preg_match('/^assets\/[a-z0-9][a-z0-9._\/-]*$/', $value) || str_contains($value, '..') || str_contains($value, '//')) {
             $this->report->error($this->file, 'html_url_forbidden', "{$attr} solo admite archivos de assets/ del paquete.", $line, $value);
+
+            return null;
+        }
+        if (str_starts_with($value, 'assets/video/')) {
+            $this->report->error($this->file, 'html_url_forbidden', "{$attr} no admite vídeos: el de la entrada se declara en manifest.entrance.", $line, $value);
 
             return null;
         }

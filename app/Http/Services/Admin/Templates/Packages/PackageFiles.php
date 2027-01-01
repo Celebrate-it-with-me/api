@@ -32,6 +32,8 @@ class PackageFiles
             'jpg', 'jpeg' => 'image/jpeg',
             'avif' => 'image/avif',
             'woff2' => 'font/woff2',
+            'mp4' => 'video/mp4',
+            'webm' => 'video/webm',
             'html' => 'text/html; charset=utf-8',
             'md' => 'text/markdown; charset=utf-8',
             default => 'text/plain; charset=utf-8',

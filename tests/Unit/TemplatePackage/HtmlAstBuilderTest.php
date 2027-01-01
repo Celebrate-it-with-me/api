@@ -331,3 +331,87 @@ it('rejects invalid encodings and control characters', function (string $html) {
     'bidi override' => ["<p>a\u{202E}b</p>"],
     'form feed in attribute' => ["<p title=\"a\x0Cb\">x</p>"],
 ]);
+
+// Cover entrance (data-entrance / data-entrance-role) ----------------------------------------------------------------
+
+function entranceHtml(string $inner = '', string $attrs = 'data-entrance="jardin"'): string
+{
+    return "<section class=\"pkg-cover\"><div {$attrs}>"
+        . '<div data-entrance-role="curtain-left"></div><div data-entrance-role="curtain-right"></div>' . $inner . '</div></section>';
+}
+
+it('keeps data-entrance and its roles in the AST and records the behavior', function () {
+    $inner = '<div data-entrance-role="stage"><h1 data-entrance-role="title">x</h1><p data-entrance-role="phrase">y</p>'
+        . '<span data-entrance-role="eyebrow">z</span><img data-entrance-role="accent" src="assets/img/a.webp" alt="" width="10" height="10">'
+        . '<div data-entrance-role="ambient"></div><div data-entrance-role="bits"></div><h2 data-entrance-role="accent">w</h2></div>';
+    [$out, $codes, $report] = ast(entranceHtml($inner));
+
+    expect($codes)->toBe([])->and($report->warningCodes())->toBe([])
+        ->and($out['behaviors'])->toBe(['data-entrance=jardin'])
+        ->and(json_encode($out['ast']))->toContain('"data-entrance":"jardin"')->toContain('"data-entrance-role":"curtain-left"')
+        ->toContain('"data-entrance-role":"stage"');
+});
+
+it('allows an entrance container with system blocks inside', function () {
+    [$out, $codes] = ast(entranceHtml('<q-names tag="h1"></q-names>', 'data-entrance="jardin"'));
+    expect($codes)->toBe([])->and($out)->not->toBeNull();
+});
+
+it('refuses an entrance outside the catalog', function (string $value) {
+    expect(ast(entranceHtml('', "data-entrance=\"{$value}\""))[1])->toContain('entrance_unknown');
+})->with(['telon', 'Jardin', '']);
+
+it('refuses data-entrance outside the cover, in the layout or repeated', function () {
+    expect(ast(entranceHtml(), 'section', 'closing')[1])->toContain('entrance_outside_cover')
+        ->and(ast(entranceHtml(), 'layout', null)[1])->toContain('entrance_outside_cover')
+        ->and(ast('<section>' . entranceHtml() . entranceHtml() . '</section>')[1])->toContain('entrance_outside_cover');
+});
+
+it('refuses data-entrance on a block or on a tag outside the allowed list', function () {
+    expect(ast('<q-names data-entrance="jardin"></q-names>')[1])->toContain('behavior_scope')
+        ->and(ast('<p data-entrance="jardin">x</p>')[1])->toContain('behavior_scope')
+        ->and(ast('<ul data-entrance="jardin"><li>x</li></ul>')[1])->toContain('behavior_scope');
+});
+
+it('refuses roles with an unknown value or on a forbidden element', function (string $html) {
+    expect(ast($html)[1])->toContain('entrance_role_invalid');
+})->with([
+    'unknown value' => [entranceHtml('<div data-entrance-role="curtain"></div>')],
+    'empty value' => [entranceHtml('<div data-entrance-role=""></div>')],
+    'on a list' => [entranceHtml('<ul data-entrance-role="bits"><li>x</li></ul>')],
+    'on a q block' => [entranceHtml('<q-names data-entrance-role="title"></q-names>')],
+    'on an anchor' => [entranceHtml('<a data-entrance-role="accent" href="#rsvp">x</a>')],
+]);
+
+it('refuses a role without a data-entrance ancestor', function () {
+    expect(ast('<div data-entrance-role="stage">x</div>')[1])->toContain('entrance_role_orphan')
+        ->and(ast('<div data-entrance="jardin"></div><div data-entrance-role="stage">x</div>')[1])->toContain('entrance_role_orphan');
+});
+
+it('refuses a second stage, title or curtain, but not repeated accents', function (string $role) {
+    expect(ast(entranceHtml("<div data-entrance-role=\"{$role}\"></div><div data-entrance-role=\"{$role}\"></div>"))[1])
+        ->toContain('entrance_role_duplicate');
+})->with(['stage', 'title']);
+
+it('refuses a repeated curtain and tolerates repeated free roles', function () {
+    expect(ast(entranceHtml('<div data-entrance-role="curtain-left"></div>'))[1])->toContain('entrance_role_duplicate')
+        ->and(ast(entranceHtml('<span data-entrance-role="accent"></span><span data-entrance-role="accent"></span><div data-entrance-role="bits"></div><div data-entrance-role="bits"></div>'))[1])->toBe([]);
+});
+
+it('warns when the garden entrance lacks one of its curtains', function (string $inner) {
+    [$out, $codes, $report] = ast("<div data-entrance=\"jardin\">{$inner}</div>");
+    expect($codes)->toBe([])->and($out)->not->toBeNull()->and($report->warningCodes())->toBe(['entrance_curtain_missing']);
+})->with([
+    'none' => [''],
+    'only left' => ['<div data-entrance-role="curtain-left"></div>'],
+    'only right' => ['<div data-entrance-role="curtain-right"></div>'],
+]);
+
+it('resets the entrance state between builds of the same builder', function () {
+    $builder = new HtmlAstBuilder;
+    $one = new Report;
+    $builder->build(entranceHtml(), 'sections/cover.html', 'section', 'cover', ASSETS, $one);
+    $two = new Report;
+    $builder->build(entranceHtml(), 'sections/cover.html', 'section', 'cover', ASSETS, $two);
+    expect($one->errorCodes())->toBe([])->and($two->errorCodes())->toBe([])->and($two->warningCodes())->toBe([]);
+});

@@ -31,6 +31,13 @@ class Limits
 
     public int $woff2Bytes = 153_600;
 
+    /** One video of assets/video/ (the entrance clip), all of them together and how many. */
+    public int $videoBytes = 1_258_291;
+
+    public int $videoTotalBytes = 2_621_440;
+
+    public int $videoFiles = 2;
+
     public int $htmlBytes = 65_536;
 
     public int $textBytes = 65_536;
@@ -60,6 +67,8 @@ class Limits
             'webp', 'png', 'jpg', 'jpeg', 'avif' => max($this->rasterBytes, $this->previewBytes),
             'woff2' => $this->woff2Bytes,
             'html' => $this->htmlBytes,
+            // The archive reader only refuses what no video may be; the per file limit is the validator's.
+            'mp4', 'webm' => $this->videoTotalBytes,
             default => $this->textBytes,
         };
     }

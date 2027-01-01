@@ -27,6 +27,7 @@ final class JsonPruner
                 'thirdPartyMarks' => ['*' => ['name' => true, 'owner' => true, 'usage' => true, 'url' => true]],
                 'assetsCredits' => ['*' => ['path' => true, 'title' => true, 'author' => true, 'source' => true, 'license' => true, 'url' => true]],
                 'variants' => ['*' => ['values' => true, 'default' => true]],
+                'entrance' => ['type' => true, 'video' => ['mp4' => true, 'webm' => true, 'poster' => true, 'glow' => true]],
             ],
             'tokens.json' => [
                 'schema' => true, 'preset' => true,

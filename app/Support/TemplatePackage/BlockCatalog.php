@@ -126,7 +126,22 @@ class BlockCatalog
         'data-carousel' => ['values' => ['snap'], 'tags' => ['ul', 'div'], 'forbidQ' => true],
         'data-carousel-controls' => ['values' => ['arrows', 'dots', 'none'], 'requires' => 'data-carousel'],
         'data-carousel-peek' => ['values' => ['on', 'off'], 'requires' => 'data-carousel'],
+        // Cover entrance (validated by HtmlAstBuilder::entrance, not by the generic rules): the engine choreographs it.
+        'data-entrance' => ['values' => self::ENTRANCES, 'entrance' => true],
+        'data-entrance-role' => ['values' => self::ENTRANCE_ROLES, 'entrance' => true],
     ];
+
+    /** Closed catalog of cover entrances (`data-entrance`). Add a name here and the app engine must implement it. */
+    public const ENTRANCES = ['jardin', 'video'];
+
+    /** Pieces an entrance choreographs (`data-entrance-role`); `ENTRANCE_UNIQUE_ROLES` may appear once per package. */
+    public const ENTRANCE_ROLES = ['stage', 'title', 'phrase', 'eyebrow', 'accent', 'ambient', 'bits', 'curtain-left', 'curtain-right'];
+
+    public const ENTRANCE_UNIQUE_ROLES = ['stage', 'title', 'curtain-left', 'curtain-right'];
+
+    public const ENTRANCE_TAGS = ['div', 'section', 'header'];
+
+    public const ENTRANCE_ROLE_TAGS = ['div', 'span', 'img', 'p', 'h1', 'h2', 'picture'];
 
     public static function filtersFor(string $varType): array
     {
