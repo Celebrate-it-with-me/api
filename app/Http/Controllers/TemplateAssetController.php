@@ -16,7 +16,7 @@ use Illuminate\Http\Response;
 class TemplateAssetController extends Controller
 {
     /** Extensions that are ever served, and nothing else. */
-    private const SERVED = ['css', 'svg', 'webp', 'png', 'jpg', 'jpeg', 'woff2'];
+    private const SERVED = ['css', 'svg', 'webp', 'png', 'jpg', 'jpeg', 'woff2', 'mp4', 'webm'];
 
     public function __construct(private readonly PackageFiles $files) {}
 
@@ -31,9 +31,34 @@ class TemplateAssetController extends Controller
         }
 
         $staging = str_starts_with($path, PackageFiles::STAGING . '/');
-        $response = response((string) $disk->get($path), 200, self::headers($path, $request->headers->get('Origin'), $staging));
+        $headers = self::headers($path, $request->headers->get('Origin'), $staging);
+        $body = (string) $disk->get($path);
 
-        return $response;
+        return in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['mp4', 'webm'], true)
+            ? $this->ranged($body, $request->headers->get('Range'), $headers)
+            : response($body, 200, $headers);
+    }
+
+    /**
+     * Video needs byte ranges (iOS Safari does not play it otherwise). One range only; anything else gets the whole file.
+     *
+     * @param  array<string, string>  $headers
+     */
+    private function ranged(string $body, ?string $range, array $headers): Response
+    {
+        $headers['Accept-Ranges'] = 'bytes';
+        $size = strlen($body);
+        if ($range === null || ! preg_match('/^bytes=(\d{0,10})-(\d{0,10})$/D', $range, $m) || ($m[1] === '' && $m[2] === '')) {
+            return response($body, 200, $headers);
+        }
+        // `-n` means the last n bytes.
+        $from = $m[1] === '' ? max(0, $size - (int) $m[2]) : (int) $m[1];
+        $to = $m[1] === '' || $m[2] === '' ? $size - 1 : min((int) $m[2], $size - 1);
+        if ($from > $to || $from >= $size) {
+            return response('', 416, [...$headers, 'Content-Range' => "bytes */{$size}"]);
+        }
+
+        return response(substr($body, $from, $to - $from + 1), 206, [...$headers, 'Content-Range' => "bytes {$from}-{$to}/{$size}"]);
     }
 
     /** Only `<slug>/<semver>-<16 hex>/theme.css|assets/...` and the same under `_staging/<26 chars>/`. */

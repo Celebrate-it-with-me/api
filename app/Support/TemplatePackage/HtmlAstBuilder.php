@@ -926,6 +926,11 @@ class HtmlAstBuilder
 
             return null;
         }
+        if (str_starts_with($value, 'assets/video/')) {
+            $this->report->error($this->file, 'html_url_forbidden', "{$attr} no admite vídeos: el de la entrada se declara en manifest.entrance.", $line, $value);
+
+            return null;
+        }
         if (! isset($this->assets[$value])) {
             $this->report->error($this->file, 'html_url_forbidden', "{$attr} apunta a un archivo que no existe en el paquete.", $line, $value);
 

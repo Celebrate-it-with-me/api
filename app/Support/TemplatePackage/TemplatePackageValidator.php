@@ -135,6 +135,7 @@ class TemplatePackageValidator
         $zoneBlocks = [];
         $backgroundZones = [];
         $firstFold = [];
+        $videoEntrance = false;
         foreach ($files as $path => $bytes) {
             if (! str_ends_with($path, '.html')) {
                 continue;
@@ -171,6 +172,7 @@ class TemplatePackageValidator
                         )));
                     }
                 }
+                $videoEntrance = $videoEntrance || in_array('data-entrance=video', $built['behaviors'], true);
                 $artifacts['ast'][$path] = $built['ast'];
                 $classKinds = $this->mergeKinds($classKinds, $built['classKinds']);
                 $offset = count($htmlNodes);
@@ -189,6 +191,14 @@ class TemplatePackageValidator
                     $seenIds[$id] = true;
                 }
             }
+        }
+
+        // The clip is only fetched after the tap; its poster is painted with the cover.
+        [$videoAssets, $poster] = $this->entrance($manifest, $files, $videoEntrance, $report);
+        array_push($usedAssets, ...$videoAssets);
+        if ($poster !== null) {
+            $usedAssets[] = $poster;
+            $firstFold[] = $poster;
         }
 
         $this->zoneCrossChecks($json['editable.json'] ?? null, $zoneBlocks, $report);
@@ -230,7 +240,7 @@ class TemplatePackageValidator
         }
         foreach ($files as $path => $bytes) {
             $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-            if (str_starts_with($path, 'assets/') && in_array($ext, ['webp', 'png', 'jpg', 'jpeg', 'woff2'], true)) {
+            if (str_starts_with($path, 'assets/') && in_array($ext, ['webp', 'png', 'jpg', 'jpeg', 'woff2', 'mp4', 'webm'], true)) {
                 $artifacts['blobs'][$path] = $bytes;
             }
         }
@@ -460,18 +470,99 @@ class TemplatePackageValidator
     }
 
     /**
+     * `manifest.entrance`: the clip, its poster and the glow color of a video entrance. Required when the cover uses
+     * `data-entrance="video"`.
+     *
+     * @param  array<string, string>  $files
+     * @return array{0: list<string>, 1: ?string} the video assets and the poster the manifest references
+     */
+    private function entrance(?array $manifest, array $files, bool $required, Report $report): array
+    {
+        $f = 'manifest.json';
+        $entrance = $manifest['entrance'] ?? null;
+        if ($entrance !== null && (! is_array($entrance) || ($entrance['type'] ?? null) !== 'video')) {
+            $report->error($f, 'manifest_invalid', 'entrance: debe ser un objeto con type "video".');
+
+            return [[], null];
+        }
+        $video = $entrance['video'] ?? null;
+        if (! is_array($video)) {
+            if ($required || $entrance !== null) {
+                $report->error($f, 'entrance_video_missing', 'data-entrance="video" necesita manifest.entrance.video con mp4 y poster.');
+            }
+
+            return [[], null];
+        }
+
+        $videos = [];
+        $poster = null;
+        $rules = [
+            'mp4' => [true, '#^assets/video/.+\.mp4$#'],
+            'webm' => [false, '#^assets/video/.+\.webm$#'],
+            'poster' => [true, '#^assets/img/.+\.(webp|png|jpe?g)$#'],
+        ];
+        foreach ($rules as $key => [$mandatory, $pattern]) {
+            $path = $video[$key] ?? null;
+            if ($path === null) {
+                if ($mandatory) {
+                    $report->error($f, 'entrance_video_missing', "entrance.video.{$key} es obligatorio.");
+                }
+            } elseif (! is_string($path) || ! preg_match($pattern, $path) || ! isset($files[$path])) {
+                $report->error($f, 'entrance_video_path', "entrance.video.{$key}: archivo inexistente o fuera de su carpeta (assets/video/ para el vídeo, assets/img/ para el póster).", null, is_string($path) ? $path : null);
+            } elseif ($key === 'poster') {
+                $poster = $path;
+            } else {
+                $videos[] = $path;
+            }
+        }
+        if (($video['glow'] ?? null) !== null && (! is_string($video['glow']) || ! preg_match('/^#[0-9a-fA-F]{6}$/D', $video['glow']))) {
+            $report->error($f, 'entrance_glow_invalid', 'entrance.video.glow debe ser un color hex de 6 dígitos (p. ej. #FFF6E6).');
+        }
+
+        return [$videos, $poster];
+    }
+
+    /** Only the container signature is checked: the server never decodes video. */
+    private function video(string $bytes, string $path, string $ext, Report $report): void
+    {
+        if (! str_starts_with($path, 'assets/video/')) {
+            $report->error($path, 'ext_not_allowed', 'Los vídeos solo van en assets/video/.');
+
+            return;
+        }
+        if (strlen($bytes) > $this->limits->videoBytes) {
+            $report->error($path, 'video_too_large', 'Vídeo mayor de 1,2 MB.', null, (string) strlen($bytes));
+        }
+        $ok = $ext === 'mp4' ? substr($bytes, 4, 4) === 'ftyp' : str_starts_with($bytes, "\x1A\x45\xDF\xA3");
+        if (! $ok) {
+            $report->error($path, 'video_invalid', "El contenido no es un {$ext}.");
+        }
+    }
+
+    /**
      * @param  array<string, string>  $files
      * @param  list<string>  $assets
      */
     private function assets(array &$files, array $assets, Report $report, array &$artifacts): void
     {
         $svg = new SvgSanitizer;
+        $videos = array_filter($assets, fn (string $p) => $this->isVideo($p));
+        $videoBytes = array_sum(array_map(fn (string $p) => strlen($files[$p]), $videos));
+        if (count($videos) > $this->limits->videoFiles || $videoBytes > $this->limits->videoTotalBytes) {
+            $report->error('package.zip', 'video_too_large', 'Máximo 2 vídeos y 2,5 MB entre todos.', null, count($videos) . ' / ' . $videoBytes);
+        }
+
         foreach ($assets as $path) {
             $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
             $bytes = $files[$path];
 
+            if ($this->isVideo($path)) {
+                $this->video($bytes, $path, $ext, $report);
+
+                continue;
+            }
             if (! in_array($ext, ['svg', 'webp', 'png', 'jpg', 'jpeg', 'woff2'], true)) {
-                $report->error($path, 'ext_not_allowed', 'assets/ solo admite svg, webp, png, jpg y woff2.');
+                $report->error($path, 'ext_not_allowed', 'assets/ solo admite svg, webp, png, jpg, woff2 y (en assets/video/) mp4 y webm.');
 
                 continue;
             }
@@ -489,6 +580,11 @@ class TemplatePackageValidator
                 }
             }
         }
+    }
+
+    private function isVideo(string $path): bool
+    {
+        return in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['mp4', 'webm'], true);
     }
 
     private function woff2(string $bytes, string $path, Report $report): void
@@ -950,7 +1046,8 @@ class TemplatePackageValidator
         $css = strlen((string) $artifacts['css']);
         $runtime = $css;
         foreach ($assets as $path) {
-            $runtime += $size($path);
+            // Videos are downloaded only after the tap: they have their own limits.
+            $runtime += $this->isVideo($path) ? 0 : $size($path);
         }
         if ($runtime > $this->limits->runtimeMax) {
             $report->error('package.zip', 'package_too_large', 'El peso en ejecución supera 1 MB.', null, (string) $runtime);

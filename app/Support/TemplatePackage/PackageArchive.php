@@ -11,7 +11,7 @@ use ZipArchive;
  */
 class PackageArchive
 {
-    public const ALLOWED_EXT = ['json', 'css', 'svg', 'webp', 'png', 'jpg', 'jpeg', 'avif', 'woff2', 'md', 'txt', 'html'];
+    public const ALLOWED_EXT = ['json', 'css', 'svg', 'webp', 'png', 'jpg', 'jpeg', 'avif', 'woff2', 'mp4', 'webm', 'md', 'txt', 'html'];
 
     private const SEGMENT = '/^[a-z0-9][a-z0-9._-]{0,63}$/';
 
@@ -150,7 +150,7 @@ class PackageArchive
             }
             $cap = $this->limits->capFor($ext);
             if ($declared > $cap) {
-                $report->error($name, 'file_too_large', 'El archivo supera el máximo de su tipo.', null, "{$declared} > {$cap}");
+                $report->error($name, in_array($ext, ['mp4', 'webm'], true) ? 'video_too_large' : 'file_too_large', 'El archivo supera el máximo de su tipo.', null, "{$declared} > {$cap}");
 
                 continue;
             }

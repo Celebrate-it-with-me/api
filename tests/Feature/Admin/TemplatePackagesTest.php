@@ -1144,3 +1144,66 @@ describe('wave 6 security (W6-13, W6-14, W6-15)', function () {
         expect(Artisan::call('templates:lint', ['path' => $dir, '--allow-reserved-slugs' => true]))->toBe(0);
     });
 });
+
+describe('video entrance', function () {
+    function pkgVideoBuilder(): PackageBuilder
+    {
+        $poster = PackageBuilder::good()->files['assets/img/paper.webp'];
+
+        return PackageBuilder::good()
+            ->with('sections/cover.html', '<div data-entrance="video"><h1>{{ event.name }}</h1></div>')
+            ->asset('assets/video/opening.mp4', "\x00\x00\x00\x18ftypmp42" . str_repeat('a', 88))
+            ->asset('assets/img/opening-poster.webp', $poster)
+            ->json('manifest.json', fn (array $m) => $m + ['entrance' => ['type' => 'video', 'video' => ['mp4' => 'assets/video/opening.mp4', 'poster' => 'assets/img/opening-poster.webp']]]);
+    }
+
+    it('sends absolute urls of the entrance in the payload, and null without one', function () {
+        pkgAdmin();
+        config(['filesystems.disks.template-packages.url' => 'https://cdn.example/pk']);
+        $id = pkgInstall(pkgVideoBuilder())['id'];
+        $model = TemplatePackage::findOrFail($id);
+
+        $entrance = app(PackagePayload::class)->forPackageId($id)['package']['entrance'];
+        $base = "https://cdn.example/pk/{$model->storage_path}";
+        expect($entrance)->toBe(['type' => 'video', 'video' => [
+            'mp4' => "{$base}/assets/video/opening.mp4", 'webm' => null,
+            'poster' => "{$base}/assets/img/opening-poster.webp", 'glow' => null,
+        ]]);
+
+        $fragment = app(PackagePayload::class)->fragment($id);
+        unset($fragment['entrance']);
+        expect(app(PackagePayload::class)->compose($fragment)['package'])->toHaveKey('entrance', null);
+
+        $fragment = app(PackagePayload::class)->fragment($id);
+        $fragment['entrance']['video'] += ['webm' => 'assets/video/opening.webm'];
+        expect(app(PackagePayload::class)->compose($fragment)['package']['entrance']['video']['webm'])->toBe("{$base}/assets/video/opening.webm");
+    });
+
+    it('serves the clip with its content type, the asset headers and byte ranges', function () {
+        pkgAdmin();
+        $pkg = TemplatePackage::findOrFail(pkgInstall(pkgVideoBuilder())['id']);
+        $url = "/template-assets/{$pkg->storage_path}/assets/video/opening.mp4";
+
+        $full = $this->get($url)->assertOk();
+        expect($full->headers->get('Content-Type'))->toBe('video/mp4')
+            ->and($full->headers->get('Accept-Ranges'))->toBe('bytes')
+            ->and($full->headers->get('X-Content-Type-Options'))->toBe('nosniff')
+            ->and($full->headers->get('Cache-Control'))->toContain('immutable')
+            ->and(strlen($full->getContent()))->toBe(100);
+
+        foreach (['bytes=4-7' => ['bytes 4-7/100', 4], 'bytes=90-' => ['bytes 90-99/100', 10], 'bytes=-5' => ['bytes 95-99/100', 5], 'bytes=50-500' => ['bytes 50-99/100', 50]] as $range => [$contentRange, $length]) {
+            $r = $this->get($url, ['Range' => $range])->assertStatus(206);
+            expect($r->headers->get('Content-Range'))->toBe($contentRange)->and(strlen($r->getContent()))->toBe($length);
+        }
+        // iOS Safari probes with the first two bytes (NUL in an mp4, which Laravel's getContent() reports as blank).
+        $probe = $this->get($url, ['Range' => 'bytes=0-1'])->assertStatus(206)->assertHeader('Content-Range', 'bytes 0-1/100');
+        ob_start();
+        $probe->baseResponse->sendContent();
+        expect(ob_get_clean())->toBe("\x00\x00")
+            ->and($this->get($url, ['Range' => 'bytes=4-7'])->getContent())->toBe('ftyp');
+
+        $this->get($url, ['Range' => 'bytes=100-'])->assertStatus(416)->assertHeader('Content-Range', 'bytes */100');
+        $this->get($url, ['Range' => 'bytes=0-1,3-4'])->assertOk();
+        $this->get($url, ['Range' => 'bytes=-'])->assertOk();
+    });
+});

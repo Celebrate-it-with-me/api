@@ -40,6 +40,8 @@ final class ReportCodes
         'animation_too_fast', 'low_contrast_declared',
         // cover entrance (data-entrance / data-entrance-role)
         'entrance_unknown', 'entrance_outside_cover', 'entrance_role_invalid', 'entrance_role_orphan', 'entrance_role_duplicate',
+        // video entrance (manifest.entrance and assets/video/)
+        'entrance_video_missing', 'entrance_video_path', 'video_invalid', 'video_too_large', 'entrance_glow_invalid',
     ];
 
     /** Warnings never block. */
