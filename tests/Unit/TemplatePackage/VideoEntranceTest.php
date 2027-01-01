@@ -125,3 +125,23 @@ it('serves both containers with their video content type', function () {
     expect(PackageFiles::mime('assets/video/opening.mp4'))->toBe('video/mp4')
         ->and(PackageFiles::mime('assets/video/opening.webm'))->toBe('video/webm');
 });
+
+it('does not let the css load a video with the page', function (string $declaration) {
+    $package = videoPackage();
+    $r = $package->with('theme.css', $package->files['theme.css'] . "\n.pkg-clip { {$declaration} }\n")->validate();
+
+    expect(PackageBuilder::errors($r))->toContain('css_url_external');
+})->with([
+    'background-image mp4' => ['background-image: url(assets/video/opening.mp4)'],
+    'background-image webm, quoted' => ['background-image: url("assets/video/opening.webm")'],
+    'background shorthand' => ['background: url(assets/video/opening.mp4) no-repeat'],
+    'mask-image' => ['mask-image: url(assets/video/opening.mp4)'],
+    'content' => ['content: url(assets/video/opening.mp4)'],
+]);
+
+it('still lets the css draw the poster', function () {
+    $package = videoPackage();
+    $r = $package->with('theme.css', $package->files['theme.css'] . "\n.pkg-clip { background-image: url(assets/img/opening-poster.webp) }\n")->validate();
+
+    expect(PackageBuilder::errors($r))->toBe([]);
+});
