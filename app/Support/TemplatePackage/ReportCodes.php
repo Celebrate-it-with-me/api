@@ -42,6 +42,9 @@ final class ReportCodes
         'entrance_unknown', 'entrance_outside_cover', 'entrance_role_invalid', 'entrance_role_orphan', 'entrance_role_duplicate',
         // video entrance (manifest.entrance and assets/video/)
         'entrance_video_missing', 'entrance_video_path', 'video_invalid', 'video_too_large', 'entrance_glow_invalid',
+        // entrance trigger (manifest.entrance.trigger)
+        'entrance_trigger_invalid', 'entrance_trigger_image', 'entrance_trigger_too_large', 'entrance_trigger_label',
+        'entrance_trigger_text_box', 'entrance_trigger_color', 'entrance_trigger_placement', 'entrance_trigger_motion',
     ];
 
     /** Warnings never block. */

@@ -193,12 +193,12 @@ class TemplatePackageValidator
             }
         }
 
-        // The clip is only fetched after the tap; its poster is painted with the cover.
+        // The clip is only fetched after the tap; its poster and the trigger art are painted with the cover.
         [$videoAssets, $poster] = $this->entrance($manifest, $files, $videoEntrance, $report);
         array_push($usedAssets, ...$videoAssets);
-        if ($poster !== null) {
-            $usedAssets[] = $poster;
-            $firstFold[] = $poster;
+        foreach (array_filter([$poster, $this->entranceTrigger($manifest, $files, $report)]) as $painted) {
+            $usedAssets[] = $painted;
+            $firstFold[] = $painted;
         }
 
         $this->zoneCrossChecks($json['editable.json'] ?? null, $zoneBlocks, $report);
@@ -470,8 +470,8 @@ class TemplatePackageValidator
     }
 
     /**
-     * `manifest.entrance`: the clip, its poster and the glow color of a video entrance. Required when the cover uses
-     * `data-entrance="video"`.
+     * `manifest.entrance`: the clip, its poster and the glow color of a video entrance (required when the cover uses
+     * `data-entrance="video"`). A `jardin` entrance only declares it to bring its own trigger.
      *
      * @param  array<string, string>  $files
      * @return array{0: list<string>, 1: ?string} the video assets and the poster the manifest references
@@ -480,14 +480,20 @@ class TemplatePackageValidator
     {
         $f = 'manifest.json';
         $entrance = $manifest['entrance'] ?? null;
-        if ($entrance !== null && (! is_array($entrance) || ($entrance['type'] ?? null) !== 'video')) {
-            $report->error($f, 'manifest_invalid', 'entrance: debe ser un objeto con type "video".');
+        if ($entrance !== null && (! is_array($entrance) || ! in_array($entrance['type'] ?? null, BlockCatalog::ENTRANCES, true))) {
+            $report->error($f, 'manifest_invalid', 'entrance: debe ser un objeto con type ' . implode(' o ', BlockCatalog::ENTRANCES) . '.');
+
+            return [[], null];
+        }
+        $isJardin = ($entrance['type'] ?? null) === 'jardin';
+        if ($isJardin && isset($entrance['video'])) {
+            $report->error($f, 'manifest_invalid', 'entrance.video solo se admite con type "video".');
 
             return [[], null];
         }
         $video = $entrance['video'] ?? null;
         if (! is_array($video)) {
-            if ($required || $entrance !== null) {
+            if ($required || ($entrance !== null && ! $isJardin)) {
                 $report->error($f, 'entrance_video_missing', 'data-entrance="video" necesita manifest.entrance.video con mp4 y poster.');
             }
 
@@ -520,6 +526,72 @@ class TemplatePackageValidator
         }
 
         return [$videos, $poster];
+    }
+
+    /**
+     * `manifest.entrance.trigger`: the package's own opening button (optional, any entrance type). The art is a
+     * decorative raster; the words are plain text the engine writes inside `textBox`.
+     *
+     * @param  array<string, string>  $files  rasters already re-encoded: the weight checked is the one that is served
+     * @return ?string the image the trigger references
+     */
+    private function entranceTrigger(?array $manifest, array $files, Report $report): ?string
+    {
+        $entrance = $manifest['entrance'] ?? null;
+        $trigger = is_array($entrance) ? ($entrance['trigger'] ?? null) : null;
+        if ($trigger === null) {
+            return null;
+        }
+        $bad = fn (string $code, string $message, ?string $detail = null) => $report->error('manifest.json', $code, "entrance.trigger{$message}", null, $detail);
+        if (! is_array($trigger)) {
+            $bad('entrance_trigger_invalid', ' debe ser un objeto.');
+
+            return null;
+        }
+
+        $image = $trigger['image'] ?? null;
+        if (! is_string($image) || ! preg_match('#^assets/(?!video/).+\.(webp|png)$#D', $image) || ! isset($files[$image])) {
+            $bad('entrance_trigger_image', '.image es obligatorio: un webp o png que exista en assets/.', is_string($image) ? $image : null);
+            $image = null;
+        } elseif (strlen($files[$image]) > $this->limits->triggerBytes) {
+            $bad('entrance_trigger_too_large', '.image: máximo ' . intdiv($this->limits->triggerBytes, 1024) . ' KB.', (string) strlen($files[$image]));
+        }
+
+        if (($label = $trigger['label'] ?? null) !== null && ! $this->plainPair($label, 40)) {
+            $bad('entrance_trigger_label', '.label necesita es y en, texto plano de hasta 40 caracteres.');
+        }
+        if (($box = $trigger['textBox'] ?? null) !== null && ! $this->percentBox($box)) {
+            $bad('entrance_trigger_text_box', '.textBox necesita x, y, w y h: números de 0 a 100.');
+        }
+        if (($color = $trigger['labelColor'] ?? null) !== null && (! is_string($color) || ! preg_match('/^#(?:[0-9a-fA-F]{3}){1,2}$/D', $color))) {
+            $bad('entrance_trigger_color', '.labelColor debe ser un color hex de 3 o 6 dígitos (p. ej. #3A1D27).');
+        }
+        $catalogs = [
+            'placement' => ['entrance_trigger_placement', BlockCatalog::TRIGGER_PLACEMENTS],
+            'motion' => ['entrance_trigger_motion', BlockCatalog::TRIGGER_MOTIONS],
+        ];
+        foreach ($catalogs as $key => [$code, $allowed]) {
+            if (($value = $trigger[$key] ?? null) !== null && ! in_array($value, $allowed, true)) {
+                $bad($code, ".{$key} admite: " . implode(', ', $allowed) . '.', is_string($value) ? $value : null);
+            }
+        }
+
+        return $image;
+    }
+
+    private function percentBox(mixed $box): bool
+    {
+        if (! is_array($box)) {
+            return false;
+        }
+        foreach (['x', 'y', 'w', 'h'] as $key) {
+            $n = $box[$key] ?? null;
+            if ((! is_int($n) && ! is_float($n)) || $n < 0 || $n > 100) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Only the container signature is checked: the server never decodes video. */

@@ -38,6 +38,9 @@ class Limits
 
     public int $videoFiles = 2;
 
+    /** The art of `manifest.entrance.trigger`, as stored (after re-encoding). */
+    public int $triggerBytes = 204_800;
+
     public int $htmlBytes = 65_536;
 
     public int $textBytes = 65_536;
