@@ -110,13 +110,15 @@ class PackagePayload
                 'glow' => $video['glow'] ?? null,
             ];
         }
-        // Absent optional keys travel as null: the engine owns the defaults.
+        // Absent optional keys travel as null: the engine owns the defaults. `textBox` is the old name of `labelBox`,
+        // and a scene trigger (`area`) has no placement.
         $out['trigger'] = $trigger === null ? null : [
-            'image' => $url($trigger['image']),
+            'image' => isset($trigger['image']) ? $url($trigger['image']) : null,
+            'area' => $trigger['area'] ?? null,
             'label' => $trigger['label'] ?? null,
-            'textBox' => $trigger['textBox'] ?? null,
+            'labelBox' => $trigger['labelBox'] ?? $trigger['textBox'] ?? null,
             'labelColor' => $trigger['labelColor'] ?? null,
-            'placement' => $trigger['placement'] ?? null,
+            'placement' => isset($trigger['area']) ? null : ($trigger['placement'] ?? null),
             'motion' => $trigger['motion'] ?? null,
         ];
 

@@ -1197,14 +1197,24 @@ describe('video entrance', function () {
         $payload = app(PackagePayload::class);
 
         expect($payload->forPackageId($id)['package']['entrance']['trigger'])
-            ->toBe(array_replace($trigger, ['image' => "{$base}/assets/img/trigger.webp"]));
+            ->toBe([
+                'image' => "{$base}/assets/img/trigger.webp", 'area' => null, 'label' => $trigger['label'],
+                'labelBox' => $trigger['textBox'], 'labelColor' => '#3A1D27', 'placement' => 'bottom', 'motion' => 'sway',
+            ]);
 
         $fragment = $payload->fragment($id);
         $fragment['entrance'] = ['type' => 'jardin', 'trigger' => ['image' => 'assets/img/trigger.webp']];
         expect($payload->compose($fragment)['package']['entrance'])->toBe(['type' => 'jardin', 'trigger' => [
-            'image' => "{$base}/assets/img/trigger.webp", 'label' => null, 'textBox' => null,
+            'image' => "{$base}/assets/img/trigger.webp", 'area' => null, 'label' => null, 'labelBox' => null,
             'labelColor' => null, 'placement' => null, 'motion' => null,
         ]]);
+
+        $box = ['x' => 10, 'y' => 55.5, 'w' => 80, 'h' => 30];
+        $fragment['entrance'] = ['type' => 'video', 'trigger' => ['area' => $box, 'labelBox' => $box, 'textBox' => ['x' => 0], 'placement' => 'center']];
+        expect($payload->compose($fragment)['package']['entrance']['trigger'])->toBe([
+            'image' => null, 'area' => $box, 'label' => null, 'labelBox' => $box,
+            'labelColor' => null, 'placement' => null, 'motion' => null,
+        ]);
 
         $fragment['entrance'] = ['type' => 'jardin'];
         expect($payload->compose($fragment)['package'])->toHaveKey('entrance', null);

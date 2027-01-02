@@ -137,7 +137,10 @@ class BlockCatalog
     /** Closed catalogs of `manifest.entrance.trigger`; the app engine implements every name. */
     public const TRIGGER_PLACEMENTS = ['bottom', 'center'];
 
-    public const TRIGGER_MOTIONS = ['sway', 'float', 'none'];
+    public const TRIGGER_MOTIONS = ['sway', 'float', 'pulse', 'none'];
+
+    /** A scene trigger (`area`) has no art to move: only the breathing glow, or nothing. */
+    public const TRIGGER_SCENE_MOTIONS = ['pulse', 'none'];
 
     /** Pieces an entrance choreographs (`data-entrance-role`); `ENTRANCE_UNIQUE_ROLES` may appear once per package. */
     public const ENTRANCE_ROLES = ['stage', 'title', 'phrase', 'eyebrow', 'accent', 'ambient', 'bits', 'curtain-left', 'curtain-right'];

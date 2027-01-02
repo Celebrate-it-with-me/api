@@ -529,8 +529,9 @@ class TemplatePackageValidator
     }
 
     /**
-     * `manifest.entrance.trigger`: the package's own opening button (optional, any entrance type). The art is a
-     * decorative raster; the words are plain text the engine writes inside `textBox`.
+     * `manifest.entrance.trigger`: the package's own opening button (optional). Exactly one of two modes: `image` (a
+     * decorative raster over the poster, any entrance type) or `area` (a region of the video poster that is itself the
+     * button). The words are plain text the engine writes inside `labelBox` (`textBox` is its old name).
      *
      * @param  array<string, string>  $files  rasters already re-encoded: the weight checked is the one that is served
      * @return ?string the image the trigger references
@@ -542,7 +543,8 @@ class TemplatePackageValidator
         if ($trigger === null) {
             return null;
         }
-        $bad = fn (string $code, string $message, ?string $detail = null) => $report->error('manifest.json', $code, "entrance.trigger{$message}", null, $detail);
+        $f = 'manifest.json';
+        $bad = fn (string $code, string $message, ?string $detail = null) => $report->error($f, $code, "entrance.trigger{$message}", null, $detail);
         if (! is_array($trigger)) {
             $bad('entrance_trigger_invalid', ' debe ser un objeto.');
 
@@ -550,30 +552,51 @@ class TemplatePackageValidator
         }
 
         $image = $trigger['image'] ?? null;
-        if (! is_string($image) || ! preg_match('#^assets/(?!video/).+\.(webp|png)$#D', $image) || ! isset($files[$image])) {
-            $bad('entrance_trigger_image', '.image es obligatorio: un webp o png que exista en assets/.', is_string($image) ? $image : null);
-            $image = null;
-        } elseif (strlen($files[$image]) > $this->limits->triggerBytes) {
-            $bad('entrance_trigger_too_large', '.image: máximo ' . intdiv($this->limits->triggerBytes, 1024) . ' KB.', (string) strlen($files[$image]));
+        $area = $trigger['area'] ?? null;
+        if (($image === null) === ($area === null)) {
+            $bad('entrance_trigger_mode', ' necesita exactamente uno de image o area.');
+        }
+        $scene = $image === null && $area !== null;
+
+        if ($image !== null) {
+            if (! is_string($image) || ! preg_match('#^assets/(?!video/).+\\.(webp|png)$#D', $image) || ! isset($files[$image])) {
+                $bad('entrance_trigger_image', '.image: un webp o png que exista en assets/.', is_string($image) ? $image : null);
+                $image = null;
+            } elseif (strlen($files[$image]) > $this->limits->triggerBytes) {
+                $bad('entrance_trigger_too_large', '.image: máximo ' . intdiv($this->limits->triggerBytes, 1024) . ' KB.', (string) strlen($files[$image]));
+            }
+        }
+        if ($area !== null) {
+            // The box is measured on the poster, which only a video entrance has.
+            if (($entrance['type'] ?? null) !== 'video') {
+                $bad('entrance_trigger_area', '.area solo se admite con una entrada "video" (se mide sobre su póster).');
+            } elseif (! $this->percentBox($area) || $area['x'] + $area['w'] > 100 || $area['y'] + $area['h'] > 100) {
+                $bad('entrance_trigger_area', '.area necesita x, y, w y h: números de 0 a 100, con x+w y y+h hasta 100.');
+            }
         }
 
         if (($label = $trigger['label'] ?? null) !== null && ! $this->plainPair($label, 40)) {
             $bad('entrance_trigger_label', '.label necesita es y en, texto plano de hasta 40 caracteres.');
         }
-        if (($box = $trigger['textBox'] ?? null) !== null && ! $this->percentBox($box)) {
-            $bad('entrance_trigger_text_box', '.textBox necesita x, y, w y h: números de 0 a 100.');
+        foreach (['labelBox', 'textBox'] as $key) {
+            if (($box = $trigger[$key] ?? null) !== null && ! $this->percentBox($box)) {
+                $bad('entrance_trigger_label_box', ".{$key} necesita x, y, w y h: números de 0 a 100.");
+            }
         }
         if (($color = $trigger['labelColor'] ?? null) !== null && (! is_string($color) || ! preg_match('/^#(?:[0-9a-fA-F]{3}){1,2}$/D', $color))) {
             $bad('entrance_trigger_color', '.labelColor debe ser un color hex de 3 o 6 dígitos (p. ej. #3A1D27).');
         }
-        $catalogs = [
-            'placement' => ['entrance_trigger_placement', BlockCatalog::TRIGGER_PLACEMENTS],
-            'motion' => ['entrance_trigger_motion', BlockCatalog::TRIGGER_MOTIONS],
-        ];
-        foreach ($catalogs as $key => [$code, $allowed]) {
-            if (($value = $trigger[$key] ?? null) !== null && ! in_array($value, $allowed, true)) {
-                $bad($code, ".{$key} admite: " . implode(', ', $allowed) . '.', is_string($value) ? $value : null);
+
+        if (($placement = $trigger['placement'] ?? null) !== null) {
+            if ($scene) {
+                $report->warning($f, 'entrance_trigger_placement_ignored', 'entrance.trigger.placement no se usa con area: se ignora.');
+            } elseif (! in_array($placement, BlockCatalog::TRIGGER_PLACEMENTS, true)) {
+                $bad('entrance_trigger_placement', '.placement admite: ' . implode(', ', BlockCatalog::TRIGGER_PLACEMENTS) . '.', is_string($placement) ? $placement : null);
             }
+        }
+        $motions = $scene ? BlockCatalog::TRIGGER_SCENE_MOTIONS : BlockCatalog::TRIGGER_MOTIONS;
+        if (($motion = $trigger['motion'] ?? null) !== null && ! in_array($motion, $motions, true)) {
+            $bad('entrance_trigger_motion', '.motion admite con ' . ($scene ? 'area' : 'image') . ': ' . implode(', ', $motions) . '.', is_string($motion) ? $motion : null);
         }
 
         return $image;
