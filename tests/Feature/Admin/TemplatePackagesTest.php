@@ -1168,7 +1168,7 @@ describe('video entrance', function () {
         expect($entrance)->toBe(['type' => 'video', 'video' => [
             'mp4' => "{$base}/assets/video/opening.mp4", 'webm' => null,
             'poster' => "{$base}/assets/img/opening-poster.webp", 'glow' => null,
-        ]]);
+        ], 'trigger' => null]);
 
         $fragment = app(PackagePayload::class)->fragment($id);
         unset($fragment['entrance']);
@@ -1177,6 +1177,47 @@ describe('video entrance', function () {
         $fragment = app(PackagePayload::class)->fragment($id);
         $fragment['entrance']['video'] += ['webm' => 'assets/video/opening.webm'];
         expect(app(PackagePayload::class)->compose($fragment)['package']['entrance']['video']['webm'])->toBe("{$base}/assets/video/opening.webm");
+    });
+
+    it('sends the trigger with an absolute image url, and null for what the author left out', function () {
+        pkgAdmin();
+        config(['filesystems.disks.template-packages.url' => 'https://cdn.example/pk']);
+        $trigger = [
+            'image' => 'assets/img/trigger.webp', 'label' => ['es' => 'Toca para entrar', 'en' => 'Tap to enter'],
+            'textBox' => ['x' => 12, 'y' => 30, 'w' => 76, 'h' => 50], 'labelColor' => '#3A1D27',
+            'placement' => 'bottom', 'motion' => 'sway',
+        ];
+        $art = PackageBuilder::good()->files['assets/img/paper.webp'];
+        $id = pkgInstall(pkgVideoBuilder()->asset('assets/img/trigger.webp', $art)->json('manifest.json', function (array $m) use ($trigger) {
+            $m['entrance']['trigger'] = $trigger;
+
+            return $m;
+        }))['id'];
+        $base = 'https://cdn.example/pk/' . TemplatePackage::findOrFail($id)->storage_path;
+        $payload = app(PackagePayload::class);
+
+        expect($payload->forPackageId($id)['package']['entrance']['trigger'])
+            ->toBe([
+                'image' => "{$base}/assets/img/trigger.webp", 'area' => null, 'label' => $trigger['label'],
+                'labelBox' => $trigger['textBox'], 'labelColor' => '#3A1D27', 'placement' => 'bottom', 'motion' => 'sway',
+            ]);
+
+        $fragment = $payload->fragment($id);
+        $fragment['entrance'] = ['type' => 'jardin', 'trigger' => ['image' => 'assets/img/trigger.webp']];
+        expect($payload->compose($fragment)['package']['entrance'])->toBe(['type' => 'jardin', 'trigger' => [
+            'image' => "{$base}/assets/img/trigger.webp", 'area' => null, 'label' => null, 'labelBox' => null,
+            'labelColor' => null, 'placement' => null, 'motion' => null,
+        ]]);
+
+        $box = ['x' => 10, 'y' => 55.5, 'w' => 80, 'h' => 30];
+        $fragment['entrance'] = ['type' => 'video', 'trigger' => ['area' => $box, 'labelBox' => $box, 'textBox' => ['x' => 0], 'placement' => 'center']];
+        expect($payload->compose($fragment)['package']['entrance']['trigger'])->toBe([
+            'image' => null, 'area' => $box, 'label' => null, 'labelBox' => $box,
+            'labelColor' => null, 'placement' => null, 'motion' => null,
+        ]);
+
+        $fragment['entrance'] = ['type' => 'jardin'];
+        expect($payload->compose($fragment)['package'])->toHaveKey('entrance', null);
     });
 
     it('serves the clip with its content type, the asset headers and byte ranges', function () {

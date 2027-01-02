@@ -68,7 +68,7 @@ class PackagePayload
                 'hash' => $fragment['hash'],
                 'engineMin' => $fragment['engineMin'],
                 'cssUrl' => $cssUrl,
-                // Video entrance of the cover (absolute URLs); null when the package has none.
+                // Video entrance and/or own trigger of the cover (absolute URLs); null when the package has neither.
                 'entrance' => $entrance,
                 // Files to preload (fonts of the package, at most 6): the @font-face rules themselves are in the css.
                 'preload' => array_slice(array_map(
@@ -85,24 +85,44 @@ class PackagePayload
         ];
     }
 
-    /** @return array{type: string, video: array{mp4: string, webm: ?string, poster: string, glow: ?string}}|null */
+    /**
+     * A `video` entrance always carries `video` and `trigger` (null without one); a `jardin` entrance is only sent
+     * when it has a trigger, and has no `video`.
+     *
+     * @return array{type: string, video?: array<string, ?string>, trigger: ?array<string, mixed>}|null
+     */
     private function entranceUrls(array $fragment): ?array
     {
-        $video = $fragment['entrance']['video'] ?? null;
-        if ($video === null) {
+        $entrance = $fragment['entrance'] ?? null;
+        $video = $entrance['video'] ?? null;
+        $trigger = $entrance['trigger'] ?? null;
+        if ($video === null && $trigger === null) {
             return null;
         }
         $url = fn (string $file) => $this->files->url($fragment['folder'] . '/' . $file);
 
-        return [
-            'type' => 'video',
-            'video' => [
+        $out = ['type' => $entrance['type'] ?? 'video'];
+        if ($video !== null) {
+            $out['video'] = [
                 'mp4' => $url($video['mp4']),
                 'webm' => isset($video['webm']) ? $url($video['webm']) : null,
                 'poster' => $url($video['poster']),
                 'glow' => $video['glow'] ?? null,
-            ],
+            ];
+        }
+        // Absent optional keys travel as null: the engine owns the defaults. `textBox` is the old name of `labelBox`,
+        // and a scene trigger (`area`) has no placement.
+        $out['trigger'] = $trigger === null ? null : [
+            'image' => isset($trigger['image']) ? $url($trigger['image']) : null,
+            'area' => $trigger['area'] ?? null,
+            'label' => $trigger['label'] ?? null,
+            'labelBox' => $trigger['labelBox'] ?? $trigger['textBox'] ?? null,
+            'labelColor' => $trigger['labelColor'] ?? null,
+            'placement' => isset($trigger['area']) ? null : ($trigger['placement'] ?? null),
+            'motion' => $trigger['motion'] ?? null,
         ];
+
+        return $out;
     }
 
     /** The URL-free, immutable part of an installed package. @return array<string, mixed> */

@@ -193,12 +193,12 @@ class TemplatePackageValidator
             }
         }
 
-        // The clip is only fetched after the tap; its poster is painted with the cover.
+        // The clip is only fetched after the tap; its poster and the trigger art are painted with the cover.
         [$videoAssets, $poster] = $this->entrance($manifest, $files, $videoEntrance, $report);
         array_push($usedAssets, ...$videoAssets);
-        if ($poster !== null) {
-            $usedAssets[] = $poster;
-            $firstFold[] = $poster;
+        foreach (array_filter([$poster, $this->entranceTrigger($manifest, $files, $report)]) as $painted) {
+            $usedAssets[] = $painted;
+            $firstFold[] = $painted;
         }
 
         $this->zoneCrossChecks($json['editable.json'] ?? null, $zoneBlocks, $report);
@@ -470,8 +470,8 @@ class TemplatePackageValidator
     }
 
     /**
-     * `manifest.entrance`: the clip, its poster and the glow color of a video entrance. Required when the cover uses
-     * `data-entrance="video"`.
+     * `manifest.entrance`: the clip, its poster and the glow color of a video entrance (required when the cover uses
+     * `data-entrance="video"`). A `jardin` entrance only declares it to bring its own trigger.
      *
      * @param  array<string, string>  $files
      * @return array{0: list<string>, 1: ?string} the video assets and the poster the manifest references
@@ -480,14 +480,20 @@ class TemplatePackageValidator
     {
         $f = 'manifest.json';
         $entrance = $manifest['entrance'] ?? null;
-        if ($entrance !== null && (! is_array($entrance) || ($entrance['type'] ?? null) !== 'video')) {
-            $report->error($f, 'manifest_invalid', 'entrance: debe ser un objeto con type "video".');
+        if ($entrance !== null && (! is_array($entrance) || ! in_array($entrance['type'] ?? null, BlockCatalog::ENTRANCES, true))) {
+            $report->error($f, 'manifest_invalid', 'entrance: debe ser un objeto con type ' . implode(' o ', BlockCatalog::ENTRANCES) . '.');
+
+            return [[], null];
+        }
+        $isJardin = ($entrance['type'] ?? null) === 'jardin';
+        if ($isJardin && isset($entrance['video'])) {
+            $report->error($f, 'manifest_invalid', 'entrance.video solo se admite con type "video".');
 
             return [[], null];
         }
         $video = $entrance['video'] ?? null;
         if (! is_array($video)) {
-            if ($required || $entrance !== null) {
+            if ($required || ($entrance !== null && ! $isJardin)) {
                 $report->error($f, 'entrance_video_missing', 'data-entrance="video" necesita manifest.entrance.video con mp4 y poster.');
             }
 
@@ -520,6 +526,95 @@ class TemplatePackageValidator
         }
 
         return [$videos, $poster];
+    }
+
+    /**
+     * `manifest.entrance.trigger`: the package's own opening button (optional). Exactly one of two modes: `image` (a
+     * decorative raster over the poster, any entrance type) or `area` (a region of the video poster that is itself the
+     * button). The words are plain text the engine writes inside `labelBox` (`textBox` is its old name).
+     *
+     * @param  array<string, string>  $files  rasters already re-encoded: the weight checked is the one that is served
+     * @return ?string the image the trigger references
+     */
+    private function entranceTrigger(?array $manifest, array $files, Report $report): ?string
+    {
+        $entrance = $manifest['entrance'] ?? null;
+        $trigger = is_array($entrance) ? ($entrance['trigger'] ?? null) : null;
+        if ($trigger === null) {
+            return null;
+        }
+        $f = 'manifest.json';
+        $bad = fn (string $code, string $message, ?string $detail = null) => $report->error($f, $code, "entrance.trigger{$message}", null, $detail);
+        if (! is_array($trigger)) {
+            $bad('entrance_trigger_invalid', ' debe ser un objeto.');
+
+            return null;
+        }
+
+        $image = $trigger['image'] ?? null;
+        $area = $trigger['area'] ?? null;
+        if (($image === null) === ($area === null)) {
+            $bad('entrance_trigger_mode', ' necesita exactamente uno de image o area.');
+        }
+        $scene = $image === null && $area !== null;
+
+        if ($image !== null) {
+            if (! is_string($image) || ! preg_match('#^assets/(?!video/).+\\.(webp|png)$#D', $image) || ! isset($files[$image])) {
+                $bad('entrance_trigger_image', '.image: un webp o png que exista en assets/.', is_string($image) ? $image : null);
+                $image = null;
+            } elseif (strlen($files[$image]) > $this->limits->triggerBytes) {
+                $bad('entrance_trigger_too_large', '.image: máximo ' . intdiv($this->limits->triggerBytes, 1024) . ' KB.', (string) strlen($files[$image]));
+            }
+        }
+        if ($area !== null) {
+            // The box is measured on the poster, which only a video entrance has.
+            if (($entrance['type'] ?? null) !== 'video') {
+                $bad('entrance_trigger_area', '.area solo se admite con una entrada "video" (se mide sobre su póster).');
+            } elseif (! $this->percentBox($area) || $area['x'] + $area['w'] > 100 || $area['y'] + $area['h'] > 100) {
+                $bad('entrance_trigger_area', '.area necesita x, y, w y h: números de 0 a 100, con x+w y y+h hasta 100.');
+            }
+        }
+
+        if (($label = $trigger['label'] ?? null) !== null && ! $this->plainPair($label, 40)) {
+            $bad('entrance_trigger_label', '.label necesita es y en, texto plano de hasta 40 caracteres.');
+        }
+        foreach (['labelBox', 'textBox'] as $key) {
+            if (($box = $trigger[$key] ?? null) !== null && ! $this->percentBox($box)) {
+                $bad('entrance_trigger_label_box', ".{$key} necesita x, y, w y h: números de 0 a 100.");
+            }
+        }
+        if (($color = $trigger['labelColor'] ?? null) !== null && (! is_string($color) || ! preg_match('/^#(?:[0-9a-fA-F]{3}){1,2}$/D', $color))) {
+            $bad('entrance_trigger_color', '.labelColor debe ser un color hex de 3 o 6 dígitos (p. ej. #3A1D27).');
+        }
+
+        if (($placement = $trigger['placement'] ?? null) !== null) {
+            if ($scene) {
+                $report->warning($f, 'entrance_trigger_placement_ignored', 'entrance.trigger.placement no se usa con area: se ignora.');
+            } elseif (! in_array($placement, BlockCatalog::TRIGGER_PLACEMENTS, true)) {
+                $bad('entrance_trigger_placement', '.placement admite: ' . implode(', ', BlockCatalog::TRIGGER_PLACEMENTS) . '.', is_string($placement) ? $placement : null);
+            }
+        }
+        $motions = $scene ? BlockCatalog::TRIGGER_SCENE_MOTIONS : BlockCatalog::TRIGGER_MOTIONS;
+        if (($motion = $trigger['motion'] ?? null) !== null && ! in_array($motion, $motions, true)) {
+            $bad('entrance_trigger_motion', '.motion admite con ' . ($scene ? 'area' : 'image') . ': ' . implode(', ', $motions) . '.', is_string($motion) ? $motion : null);
+        }
+
+        return $image;
+    }
+
+    private function percentBox(mixed $box): bool
+    {
+        if (! is_array($box)) {
+            return false;
+        }
+        foreach (['x', 'y', 'w', 'h'] as $key) {
+            $n = $box[$key] ?? null;
+            if ((! is_int($n) && ! is_float($n)) || $n < 0 || $n > 100) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Only the container signature is checked: the server never decodes video. */

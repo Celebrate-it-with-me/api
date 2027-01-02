@@ -15,6 +15,8 @@ final class JsonPruner
 
     private const LABEL = ['es' => true, 'en' => true];
 
+    private const BOX = ['x' => true, 'y' => true, 'w' => true, 'h' => true];
+
     /** @return array<string, mixed>|true|null */
     private static function shapeFor(string $file): array|bool|null
     {
@@ -27,7 +29,10 @@ final class JsonPruner
                 'thirdPartyMarks' => ['*' => ['name' => true, 'owner' => true, 'usage' => true, 'url' => true]],
                 'assetsCredits' => ['*' => ['path' => true, 'title' => true, 'author' => true, 'source' => true, 'license' => true, 'url' => true]],
                 'variants' => ['*' => ['values' => true, 'default' => true]],
-                'entrance' => ['type' => true, 'video' => ['mp4' => true, 'webm' => true, 'poster' => true, 'glow' => true]],
+                'entrance' => ['type' => true, 'video' => ['mp4' => true, 'webm' => true, 'poster' => true, 'glow' => true], 'trigger' => [
+                    'image' => true, 'area' => self::BOX, 'label' => self::LABEL, 'labelBox' => self::BOX, 'textBox' => self::BOX,
+                    'labelColor' => true, 'placement' => true, 'motion' => true,
+                ]],
             ],
             'tokens.json' => [
                 'schema' => true, 'preset' => true,

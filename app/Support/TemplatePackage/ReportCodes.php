@@ -42,13 +42,16 @@ final class ReportCodes
         'entrance_unknown', 'entrance_outside_cover', 'entrance_role_invalid', 'entrance_role_orphan', 'entrance_role_duplicate',
         // video entrance (manifest.entrance and assets/video/)
         'entrance_video_missing', 'entrance_video_path', 'video_invalid', 'video_too_large', 'entrance_glow_invalid',
+        // entrance trigger (manifest.entrance.trigger)
+        'entrance_trigger_invalid', 'entrance_trigger_mode', 'entrance_trigger_area', 'entrance_trigger_image', 'entrance_trigger_too_large', 'entrance_trigger_label',
+        'entrance_trigger_label_box', 'entrance_trigger_color', 'entrance_trigger_placement', 'entrance_trigger_motion',
     ];
 
     /** Warnings never block. */
     public const WARNINGS = [
         'unused_file', 'budget_exceeded', 'first_fold_budget', 'field_removed', 'variant_removed', 'ignored_file',
         'empty_css', 'third_party_marks_declared', 'css_costly_property', 'contrast_low', 'img_size_missing', 'heading_order',
-        'section_without_block', 'module_block_missing', 'editable_zone_without_block', 'zone_image_without_field', 'zone_bg_without_veil', 'zone_image_plan_missing', 'zone_veil_transparent', 'entrance_curtain_missing',
+        'section_without_block', 'module_block_missing', 'editable_zone_without_block', 'zone_image_without_field', 'zone_bg_without_veil', 'zone_image_plan_missing', 'zone_veil_transparent', 'entrance_curtain_missing', 'entrance_trigger_placement_ignored',
     ];
 
     public static function isError(string $code): bool
